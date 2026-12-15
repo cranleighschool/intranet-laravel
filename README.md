@@ -183,6 +183,13 @@ Things to know:
 - **Set someone up before they sign in:** use **Add someone before they sign in**. They're matched by email address on their first Google sign-in.
 - **Emergency access:** if nobody can get into the admin, a server admin can make someone a super admin. See [Handing over super admin](#handing-over-super-admin).
 
+### System (super admins)
+
+**Admin → System** runs server tasks without anyone having to sign in to the server. Each one is recorded in the activity log with who ran it.
+- **Clear and rebuild caches** runs `optimize:clear` then `optimize`. Use it after changing `.env`, or when a change doesn't show up after an update. On a local copy it only clears them, so `.env` changes keep working.
+- **Take the intranet down** (`down`) shows a maintenance page to everyone, with an optional message. Open pages check again every minute and come back by themselves. The admin area, sign-in and Livewire stay reachable (see `bootstrap/app.php`), so the same screen can bring it back.
+- **Bring the intranet back up** (`up`).
+
 ### Handing over super admin
 
 Super admins can make other people super admins in **Admin → Users & roles**, so normally that's all it takes. If the only super admin has left, or nobody can sign in to do it, someone with access to `csweb03` can do it from the command line:
@@ -309,6 +316,14 @@ php artisan migrate --force
 php artisan optimize
 ```
 
+To take the site down from the command line during an update, use the same maintenance page:
+
+```bash
+php artisan down --render=errors.503 --retry=60 --refresh=60
+```
+
+Then `php artisan up` when it's done. Without `--render`, visitors still see the maintenance page, but with the default message.
+
 Never run `migrate:fresh` or `db:seed` in production: they would wipe or duplicate live data. The WordPress seeder is safe to run more than once, but it would put back any WordPress tiles that admins have since deleted or taken off a page, and reset their order.
 
 Uploaded icons live in `storage/app/public` and aren't in git, so include that folder in the server's backups along with the database.
@@ -376,6 +391,7 @@ Tests use an in-memory SQLite database, so they never touch your local data. Add
 | `resources/js/app.js` | Click tracking |
 | `database/data/wordpress-links.json` | The tiles copied from the WordPress site (December 2026), used by the seeder |
 | `resources/markdown/privacy-notice.md` | The privacy notice |
+| `resources/views/errors/404.blade.php`, `503.blade.php` | The not-found and maintenance pages. The maintenance page has inline styles, because it's shown without booting the app. |
 | `resources/views/components/google-analytics.blade.php` | The Google Analytics 4 tag |
 | `routes/console.php` | The nightly clean-up jobs |
 

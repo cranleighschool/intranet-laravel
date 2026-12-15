@@ -127,6 +127,7 @@ The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL`
 - [x] `git init`, create `cranleighschool/intranet-laravel` on GitHub, and push. Check that `.env` isn't committed.
 - [ ] House style: commit the built CSS and JS so the server needs no Node. Remove `/public/build` from `.gitignore`, then run `npm run build` before each commit that changes the front end.
 - [ ] Write a deploy script for `csweb03` that runs the "Updating" steps in the README (`git pull`, `composer install`, `npm ci && npm run build`, `migrate --force`, `optimize`).
+  - Wrap it in `php artisan down --render=errors.503 --retry=60 --refresh=60` and `php artisan up`, so visitors see the maintenance page and their open pages come back by themselves.
   - Decide how it's triggered: GitHub's own runners can't reach `csweb03`, so either a self-hosted runner on the server or a script on the server that checks for new releases.
   - Have it record a GitHub deployment to the `production` environment, so the README's deployment badge shows its status. Until then the badge says "no status".
 - [ ] `csweb03` (RHEL): install PHP 8.5 and PHP-FPM, Composer and Node, then set up the site as in the README's "First deploy", using a staging name first (e.g. `intranet-new.cranleigh.org`) and the `*.cranleigh.org` wildcard certificate.

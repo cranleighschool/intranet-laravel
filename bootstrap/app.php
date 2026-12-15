@@ -16,6 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Click beacons: see RecordLinkClickController for why, and what protects it instead.
         $middleware->preventRequestForgery(except: ['links/*/click']);
+
+        // Keep the admin area (and signing in to it) working during maintenance, so it can be brought back up.
+        $middleware->preventRequestsDuringMaintenance(except: ['admin', 'admin/*', 'livewire-*', 'login', 'logout', 'auth/*']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

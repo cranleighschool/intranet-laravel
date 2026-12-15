@@ -29,6 +29,9 @@ class AppServiceProvider extends ServiceProvider
         // Only super admins (allowed by Gate::before) can change roles and scopes.
         Gate::define('manage-users', fn (User $user) => false);
 
+        // Only super admins can run server tasks such as maintenance mode (Admin → System).
+        Gate::define('manage-system', fn (User $user) => false);
+
         // Generous per-IP limit: the whole school may reach us from a handful of NAT addresses.
         RateLimiter::for('clicks', fn (Request $request) => $request->user()
             ? Limit::perMinute(60)->by('user:'.$request->user()->id)

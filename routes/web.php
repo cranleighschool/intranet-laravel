@@ -52,6 +52,7 @@ Route::prefix('admin')->middleware(['auth', 'can:access-admin'])->name('admin.')
     Route::livewire('pages/{audience}', Admin\PageOrder::class)->name('pages.order');
     Route::livewire('statistics', Admin\Statistics::class)->name('statistics');
     Route::livewire('users', Admin\Users::class)->middleware('can:manage-users')->name('users');
+    Route::livewire('system', Admin\System::class)->middleware('can:manage-system')->name('system');
     Route::livewire('sub-pages', Admin\SubPages\Index::class)->name('sub-pages.index');
     Route::livewire('sub-pages/create', Admin\SubPages\Form::class)->name('sub-pages.create');
     Route::livewire('sub-pages/{subPage}/edit', Admin\SubPages\Form::class)->name('sub-pages.edit');

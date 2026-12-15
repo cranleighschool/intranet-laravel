@@ -56,6 +56,10 @@
                        @class(['block rounded px-3 py-2 transition', 'bg-white/10 text-white font-semibold' => request()->routeIs('admin.users'), 'text-cranleigh-chalk-lane hover:bg-white/5 hover:text-white' => ! request()->routeIs('admin.users')])>
                         Users &amp; roles
                     </a>
+                    <a href="{{ route('admin.system') }}" wire:navigate
+                       @class(['block rounded px-3 py-2 transition', 'bg-white/10 text-white font-semibold' => request()->routeIs('admin.system'), 'text-cranleigh-chalk-lane hover:bg-white/5 hover:text-white' => ! request()->routeIs('admin.system')])>
+                        System
+                    </a>
                 </div>
             @endcan
         </nav>
