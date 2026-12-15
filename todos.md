@@ -186,4 +186,4 @@ INTRANET_GOOGLE_DOMAIN=cranleigh.org
 - [ ] A Content Security Policy (`spatie/laravel-csp`, as in raise-a-concern).
 - [ ] Export statistics to CSV from **Admin → Statistics**.
 - [ ] Show each link's activity log (who changed what) on its edit screen. The data is already being recorded.
-- [ ] Replace this repo's default Laravel `README.md` with a short project README.
+- [x] Replace this repo's default Laravel `README.md` with a project README (install, deploy, admin guide).
