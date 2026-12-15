@@ -35,7 +35,7 @@ class SubPage extends Model implements TilePage
      */
     public const array RESERVED_SLUGS = [
         'admin', 'api', 'auth', 'build', 'favicon', 'images', 'links', 'livewire', 'login', 'logout',
-        'prep', 'robots', 'senior', 'storage', 'up',
+        'prep', 'privacy', 'robots', 'safeguarding-video', 'senior', 'storage', 'up',
     ];
 
     /**

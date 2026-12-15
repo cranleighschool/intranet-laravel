@@ -87,20 +87,19 @@ The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL`
 ## 2. Decisions
 
 - [x] **Decision — pupil accounts:** anyone whose email address has a number in it is made a *Pupil* on first sign-in; everyone else is *Staff*. The few staff with a number in their address are changed to Staff by hand under **Admin → Users & roles** after they first sign in.
-- [ ] **Decision — first admins:** who is Super Admin, who is Prep admin, who is Senior admin? Add them under **Admin → Users & roles → Add someone before they sign in**. They're matched by email when they first sign in.
-- [ ] **Decision — the rest of the WordPress site.** The old intranet has more than the four tile pages, and these URLs will break when the domain moves:
-  - Policies (`cranleigh-policies` plugin, `/policies/...`, policy types)
-  - Staff Information Hub (`/senior/staff/staff-information-hub/`)
-  - Safeguarding video(s) (`/safeguarding-video/` and `/safeguarding-videos/`, two different URLs)
-  - ~~e-safety resources (`/e-safety-resources/`)~~ Now a sub-page here, at the same address, with its 6 links.
-  - IT forms (IT access form etc.), the eco pledge, calendar and iSAMS events pages
-  - Options: move them here as simple pages, keep WordPress at e.g. `old-intranet.cranleigh.org` and redirect, or retire them. Tiles currently point at the old absolute URLs.
-  - Any of these that are just a page of links can become a **sub-page** (Admin → Sub-pages), at the same address as before.
-- [ ] **Decision — analytics:** the WordPress footer has a Universal Analytics tag (`UA-85165975-1`), which Google switched off in 2023. Drop it (the app has its own click stats now), or add GA4?
-- [ ] **Decision — click data retention:** clicks by signed-in users store the `user_id`, which is personal data.
-  - Decide how long to keep it (e.g. anonymise after a year).
-  - Mention it in the relevant privacy notice or DPIA.
-  - Ask me to add a scheduled clean-up once decided.
+- [x] **Decision — first admins:** the project owner is the first Super Admin (given with `intranet:grant-super-admin` on the first deploy). They add the Prep and Senior admins under **Admin → Users & roles** when needed. The README's "Handing over super admin" section explains how a server admin can make someone else a super admin from the command line, for example if the owner leaves the school.
+- [x] **Decision — the rest of the WordPress site:** pages that are just tiles become sub-pages, as e-safety resources did. Everything else is retired.
+  - e-safety resources → sub-page at `/e-safety-resources` (6 tiles).
+  - Staff Information Hub → sub-page at `/staff-information-hub` (4 tiles). The old `/senior/staff/staff-information-hub` redirects there.
+  - Safeguarding video(s) → one sub-page, "Safeguarding Training Videos", at `/safeguarding-videos`. The old `/safeguarding-video` already redirected there on WordPress, and still does. The Senior Staff and Prep Staff tiles both open it.
+  - Retired, with nothing to move: policies, IT forms, the eco pledge, calendar and iSAMS events pages.
+- [x] **Decision — analytics:** GA4. The tag is in the public layout and turns on when `GOOGLE_ANALYTICS_ID` is set (section 4).
+- [x] **Decision — click data retention:** clicks are unlinked from the person who made them after 12 months, by `intranet:anonymise-clicks` every night. The record of admin changes is deleted after 12 months by `activitylog:clean`. Both are in the draft privacy notice at `/privacy`.
+- [ ] **Privacy notice:** send the draft (`resources/markdown/privacy-notice.md`, or `/privacy` on staging) to the Data Protection Officer.
+  - Fill in everything in [square brackets]: the school's legal name, the DPO's contact details, the lawful basis, links to the main privacy notices, how long web server logs are kept, and when accounts are deleted after someone leaves.
+  - Ask whether the Google Analytics cookies need a consent banner, or whether the exemption for cookies used only for statistics covers them. Pupils use the site too.
+  - Remove the "Draft" box at the top before go-live.
+  - Decide what happens to the accounts of people who leave. Nothing deletes them yet. Ask me to add a clean-up once decided.
 
 ---
 
@@ -116,6 +115,8 @@ The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL`
 - [ ] Look for tiles whose titles are too long for the tile (they don't wrap).
 - [ ] Choose background colours. They're all Cranleigh Blue at the moment, as on the old site.
 - [ ] **e-safety resources sub-page:** check its 6 links. Several are old `http://` addresses, and "VLE e-safety information" points at the old Blackboard VLE, so it is probably dead. Replace or hide it.
+- [ ] **Safeguarding Training Videos sub-page:** add its 3 video tiles by hand (Admin → Sub-pages → Tiles → Add a link): *All Staff*, *Visiting Music Teachers* and *Bursarial*. Copy the Vimeo links from the old page, `intranet.cranleigh.org/safeguarding-videos/`. They're unlisted videos, so they aren't in the seed data in this public repo. The first two have images on the old page (`2025/09/allstaff-290x145.jpg` and `2025/09/vmt-290x145.jpg`).
+- [ ] **Staff Information Hub sub-page:** check its 4 Firefly links still work. Run `php artisan intranet:import-wordpress-images` again to copy its icons.
 - [ ] **Recruitment hub:** create it under **Admin → Sub-pages → New sub-page**, add its links from the sub-page's **Tiles → Add a link**, then add a tile that opens it (a new link, "Clicking the tile opens: A sub-page") to the main page(s) it belongs on.
 
 ---
@@ -142,7 +143,8 @@ The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL`
 - [ ] `php artisan migrate --seed`. This creates the roles and permissions and imports the WordPress tiles. Production gets **no** demo users or fake clicks: those only exist in my local database.
 - [ ] `php artisan storage:link` (uploaded icons are served from `public/storage`)
 - [ ] `php artisan intranet:grant-super-admin you@cranleigh.org`
-- [ ] Add the Laravel scheduler cron (`* * * * * php artisan schedule:run`). It's needed once activity-log clean-up or click retention is scheduled.
+- [ ] Add the Laravel scheduler cron (`* * * * * php artisan schedule:run`, as the `apache` user). It runs the nightly clean-ups the privacy notice promises.
+- [ ] Google Analytics: create a GA4 property and a web data stream for `https://intranet.cranleigh.org`, then put its measurement ID (`G-…`) in `.env` as `GOOGLE_ANALYTICS_ID` and run `php artisan optimize`. In GA4, set **Data retention** to match the privacy notice.
 
 ### Health and monitoring
 - [ ] `fredbradley/laravel-version-health-check` is installed, but `spatie/laravel-health` (which it needs) isn't set up yet. Configure it as in your other apps (a `HealthCheckServiceProvider` and the `/health` route), or remove both packages.
@@ -151,7 +153,7 @@ The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL`
 
 ### Cut-over
 - [ ] Test on staging with a few staff from each school, signing in with Google for real.
-- [ ] Settle the "rest of the WordPress site" decision (section 2) and set up any redirects.
+- [ ] Tell staff that the retired WordPress pages (policies, IT forms, the eco pledge, calendar and iSAMS events) are going.
 - [ ] Point `intranet.cranleigh.org` at the new site on `csweb03`.
 - [ ] Check Chrome still opens the intranet as its homepage (the group policy uses `intranet.cranleigh.org`, so it shouldn't need changing).
 - [ ] Update the Google client's redirect URI to the production URL, if staging used a different one.

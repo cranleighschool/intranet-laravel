@@ -29,11 +29,22 @@ It's an internal site, and its home page is the default homepage in Chrome for e
 | --- | --- |
 | `/` | Home page: four photos, one for each of the pages below |
 | `/senior/staff`, `/senior/pupils`, `/prep/staff`, `/prep/pupils` | The four main pages of tiles |
-| `/{address}`, e.g. `/e-safety-resources` | Sub-pages: extra pages of tiles, opened from a tile on another page, with breadcrumbs back to it |
+| `/{address}`, e.g. `/e-safety-resources`, `/staff-information-hub`, `/safeguarding-videos` | Sub-pages: extra pages of tiles, opened from a tile on another page, with breadcrumbs back to it |
+| `/privacy` | The privacy notice, linked from the footer of every page |
+
+The old WordPress addresses `/senior/staff/staff-information-hub` and `/safeguarding-video` redirect to their sub-pages.
 
 **Tiles.** Each tile (a "link") has a title, an icon, a background colour, and either a web address or a sub-page that it opens. One link can be on several pages, and each page has its own order. Every click on a tile is counted.
 
 **Admin area** at `/admin`, for school admins: links, sub-pages, page order, click statistics, and (for super admins) users and roles.
+
+**Analytics.** Google Analytics 4 runs on the public pages when `GOOGLE_ANALYTICS_ID` is set (see [Configuration](#configuration)). It isn't loaded on the admin pages.
+
+**Privacy.** The privacy notice is in [`resources/markdown/privacy-notice.md`](resources/markdown/privacy-notice.md), shown at `/privacy`. It's Markdown, so it can be edited without touching any code. Its promises are kept by two jobs that run every night:
+- clicks more than 12 months old are unlinked from the person who made them (`intranet:anonymise-clicks`)
+- the record of admin changes is deleted after 12 months (`activitylog:clean`)
+
+If you change what the intranet collects or how long it keeps it, update the notice too.
 
 **Sign-in** is with Google Workspace (cranleigh.org accounts only). For now only admins need to sign in. See the [roadmap](#roadmap) for what's planned for everyone else.
 
@@ -116,6 +127,7 @@ All settings live in `.env`. Apart from the usual Laravel ones (`APP_URL`, `DB_*
 | Key | What it's for |
 | --- | --- |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The OAuth client from Google Cloud Console. Step-by-step set-up is in [`todos.md`](todos.md), section 1. |
+| `GOOGLE_ANALYTICS_ID` | The Google Analytics 4 measurement ID (`G-XXXXXXXXXX`), from **GA4 → Admin → Data streams**. Leave it empty to turn analytics off, as it is locally. |
 | `INTRANET_GOOGLE_DOMAIN` | Only accounts on this Google Workspace domain can sign in. Default: `cranleigh.org`. |
 
 Google sends people back to `APP_URL` + `/auth/google/callback` after they sign in, so the Google client's redirect URI must be exactly that, e.g. `https://intranet.cranleigh.org/auth/google/callback`. The site doesn't have to be reachable from outside school for this to work, because the redirect happens in the user's own browser.
@@ -169,7 +181,28 @@ Things to know:
 **Admin → Users & roles** lists everyone who has signed in:
 - **Change someone's access:** set them to Staff or Pupil, an Admin of one or both schools, or a Super Admin.
 - **Set someone up before they sign in:** use **Add someone before they sign in**. They're matched by email address on their first Google sign-in.
-- **Emergency access:** if nobody can get into the admin, run `php artisan intranet:grant-super-admin` on the server.
+- **Emergency access:** if nobody can get into the admin, a server admin can make someone a super admin. See [Handing over super admin](#handing-over-super-admin).
+
+### Handing over super admin
+
+Super admins can make other people super admins in **Admin → Users & roles**, so normally that's all it takes. If the only super admin has left, or nobody can sign in to do it, someone with access to `csweb03` can do it from the command line:
+
+1. Sign in to `csweb03` and go to the site's folder:
+
+   ```bash
+   cd /var/www/intranet
+   ```
+
+2. Make the new person a super admin. Run it as the `apache` user, so any log file it creates can still be written to by the website. `--name` is only needed if they've never signed in to the intranet:
+
+   ```bash
+   sudo -u apache php artisan intranet:grant-super-admin new.person@cranleigh.org --name="New Person"
+   ```
+
+3. They sign in at `https://intranet.cranleigh.org/login` with their Google account. Their account is matched by email address, so they get super admin straight away.
+4. They can then go to **Admin → Users & roles** and change the person who left back to Staff, or remove their admin access.
+
+The command only adds access. It never removes anyone's, so it's safe to run more than once.
 
 ## Deploying
 
@@ -251,7 +284,7 @@ There's no deploy script in this repo yet. Writing one is on the list in [`todos
    php artisan optimize
    ```
 
-10. Add the Laravel scheduler to the `apache` user's crontab: `* * * * * cd /var/www/intranet && php artisan schedule:run >> /dev/null 2>&1`.
+10. Add the Laravel scheduler to the `apache` user's crontab: `* * * * * cd /var/www/intranet && php artisan schedule:run >> /dev/null 2>&1`. This runs the nightly clean-ups that the privacy notice promises, so don't skip it.
 11. Point Nagios at `https://intranet.cranleigh.org/up`, which returns 200 when the app is running.
 
 ### Updating
@@ -286,7 +319,11 @@ Uploaded icons live in `storage/app/public` and aren't in git, so include that f
 | --- | --- |
 | `php artisan intranet:grant-super-admin {email} {--name=}` | Make someone a super admin. Creates their account if they haven't signed in yet. |
 | `php artisan intranet:import-wordpress-images` | Copy tile icons and home page photos from the WordPress site into this app. Skips files already copied. |
-| `php artisan db:seed --class=WordPressLinksSeeder` | Import the WordPress tiles and the e-safety sub-page from `database/data/wordpress-links.json`. |
+| `php artisan intranet:anonymise-clicks` | Unlink clicks more than 12 months old from the person who made them. Runs every night at 02:00. |
+| `php artisan activitylog:clean --force` | Delete records of admin changes more than 365 days old. Runs every night at 02:15. |
+| `php artisan db:seed --class=WordPressLinksSeeder` | Import the WordPress tiles and the sub-pages that replace WordPress pages (e-safety resources, Staff Information Hub, Safeguarding Training Videos) from `database/data/wordpress-links.json`. |
+
+The nightly jobs are set in `routes/console.php`. `php artisan schedule:list` shows when they'll next run.
 
 ## Developing
 
@@ -338,6 +375,9 @@ Tests use an in-memory SQLite database, so they never touch your local data. Add
 | `resources/views/components/tile.blade.php` | The tile markup |
 | `resources/js/app.js` | Click tracking |
 | `database/data/wordpress-links.json` | The tiles copied from the WordPress site (December 2026), used by the seeder |
+| `resources/markdown/privacy-notice.md` | The privacy notice |
+| `resources/views/components/google-analytics.blade.php` | The Google Analytics 4 tag |
+| `routes/console.php` | The nightly clean-up jobs |
 
 **Click tracking:**
 - Each tile's link stays the real destination, so copying the link and opening it in a new tab both work.

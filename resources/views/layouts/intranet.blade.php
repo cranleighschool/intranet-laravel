@@ -9,6 +9,7 @@
     <link rel="apple-touch-icon" href="{{ asset('favicon.png') }}">
     <link rel="stylesheet" href="https://use.typekit.net/vhe0aoa.css">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <x-google-analytics/>
 </head>
 <body class="intranet bg-slate-50 font-sans">
 
@@ -82,6 +83,7 @@
                 <a href="https://www.ceop.police.uk/safety-centre" target="_blank"><img
                         src="{{ file_exists(public_path('images/CEOP.gif')) ? asset('images/CEOP.gif') : 'https://intranet.cranleigh.org/wp-content/uploads/2016/09/CEOP.gif' }}"
                         alt="CEOP Report Abuse" class="mx-auto"></a>
+                <p class="mb-0"><a href="{{ route('privacy') }}">Privacy notice</a></p>
             </div>
         </div>
     </footer>

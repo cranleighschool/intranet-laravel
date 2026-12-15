@@ -33,13 +33,19 @@ class WordPressLinksSeeder extends Seeder
         /** @var array<string, SubPage> $replacedPages normalised old URL => sub-page */
         $replacedPages = [];
 
+        /** @var array<string, SubPage> $subPages slug => sub-page */
+        $subPages = [];
+
         foreach ($data['sub-pages'] as $subPageData) {
-            $subPage = SubPage::query()->updateOrCreate(
+            $subPage = $subPages[$subPageData['slug']] = SubPage::query()->updateOrCreate(
                 ['slug' => $subPageData['slug']],
                 ['title' => $subPageData['title'], 'school' => School::tryFrom($subPageData['school'] ?? '')],
             );
 
-            $replacedPages[self::normaliseUrl($subPageData['replaces'])] = $subPage;
+            // One WordPress page can have had more than one address (/safeguarding-video and /safeguarding-videos).
+            foreach ($subPageData['replaces'] as $oldUrl) {
+                $replacedPages[self::normaliseUrl($oldUrl)] = $subPage;
+            }
         }
 
         foreach (Audience::cases() as $audience) {
@@ -47,7 +53,7 @@ class WordPressLinksSeeder extends Seeder
         }
 
         foreach ($data['sub-pages'] as $subPageData) {
-            $this->seedTiles($replacedPages[self::normaliseUrl($subPageData['replaces'])], $subPageData['tiles'], $replacedPages);
+            $this->seedTiles($subPages[$subPageData['slug']], $subPageData['tiles'], $replacedPages);
         }
     }
 

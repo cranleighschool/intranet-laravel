@@ -1,8 +1,9 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+/*
+ * Clean-up promised in the privacy notice (resources/markdown/privacy-notice.md).
+ */
+Schedule::command('intranet:anonymise-clicks')->dailyAt('02:00');
+Schedule::command('activitylog:clean --force')->dailyAt('02:15');

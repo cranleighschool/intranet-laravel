@@ -19,6 +19,8 @@ Route::get('{school}/{group}', AudiencePageController::class)
     ->whereIn('group', ['staff', 'pupils'])
     ->name('audience');
 
+Route::view('privacy', 'pages.privacy')->name('privacy');
+
 Route::post('links/{link}/click', RecordLinkClickController::class)
     ->middleware('throttle:clicks')
     ->name('links.click');
@@ -55,6 +57,10 @@ Route::prefix('admin')->middleware(['auth', 'can:access-admin'])->name('admin.')
     Route::livewire('sub-pages/{subPage}/edit', Admin\SubPages\Form::class)->name('sub-pages.edit');
     Route::livewire('sub-pages/{subPage}/order', Admin\PageOrder::class)->name('sub-pages.order');
 });
+
+// Old WordPress addresses that a sub-page's own address can't match, so bookmarks still work.
+Route::redirect('senior/staff/staff-information-hub', '/staff-information-hub', 301);
+Route::redirect('safeguarding-video', '/safeguarding-videos', 301);
 
 // Sub-pages, at the top level like the WordPress pages they replace (/e-safety-resources).
 // Registered last so they never shadow the routes above.

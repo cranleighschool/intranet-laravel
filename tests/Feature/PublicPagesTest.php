@@ -121,3 +121,26 @@ it('builds the trail through nested sub-pages', function () {
 
     expect(array_map(fn ($page) => $page->label(), $vacancies->trail()))->toBe(['Senior Staff', 'Recruitment hub']);
 });
+
+it('redirects the old WordPress addresses of pages that became sub-pages', function (string $oldPath, string $newPath) {
+    $this->get($oldPath)->assertMovedPermanently()->assertRedirect($newPath);
+})->with([
+    ['/senior/staff/staff-information-hub', '/staff-information-hub'],
+    ['/safeguarding-video', '/safeguarding-videos'],
+]);
+
+it('adds Google Analytics to the public pages only when a measurement ID is set', function () {
+    $this->get('/')->assertDontSee('googletagmanager.com', false);
+
+    config(['services.google_analytics.measurement_id' => 'G-TEST123']);
+
+    $this->get('/')->assertSee('googletagmanager.com/gtag/js?id=G-TEST123', false);
+});
+
+it('shows the privacy notice, linked from every page', function () {
+    $this->get('/')->assertSee(route('privacy'));
+
+    $this->get(route('privacy'))
+        ->assertOk()
+        ->assertSee('<h2>How long it', false);
+});

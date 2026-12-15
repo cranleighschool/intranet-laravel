@@ -123,7 +123,7 @@
             "title": "e-safety resources",
             "slug": "e-safety-resources",
             "school": "senior",
-            "replaces": "http://intranet.cranleigh.org/e-safety-resources/",
+            "replaces": ["http://intranet.cranleigh.org/e-safety-resources/"],
             "tiles": [
                 ["BBC Webwise", "http://www.bbc.co.uk/webwise/0/24955662", "2013/11/icon-website.png"],
                 ["ChildLine", "http://www.childline.org.uk/Explore/OnlineSafety/Pages/staying-safe-online.aspx", "2013/11/icon-website.png"],
@@ -132,6 +132,26 @@
                 ["Safer Internet Centre", "http://www.saferinternet.org.uk/advice-and-resources/young-people", "2013/11/icon-website.png"],
                 ["VLE e-safety information", "https://vle.cranleigh.org/webapps/portal/frameset.jsp?url=%2Fwebapps%2Fblackboard%2Fexecute%2Flauncher%3Ftype%3DCourse%26id%3D_8426_1%26url%3D", "2013/11/icon-website.png"]
             ]
+        },
+        {
+            "title": "Staff Information Hub",
+            "slug": "staff-information-hub",
+            "school": "senior",
+            "replaces": ["https://intranet.cranleigh.org/senior/staff/staff-information-hub/"],
+            "tiles": [
+                ["Data Protection Hub", "https://cranleigh.fireflycloud.net/data-protection", "2015/09/e-safety_padlock.png"],
+                ["Staff Wellbeing", "https://cranleigh.fireflycloud.net/staff-wellbeing", "2019/09/pastoral-module.png"],
+                ["Safeguarding Resources", "https://cranleigh.fireflycloud.net/teen-and-parent-resources", "2013/12/Backstage-Logo-7.png"],
+                ["Training", "https://cranleigh.fireflycloud.net/digital-learning", "2016/12/iStock_000019390287_Medium.jpg"]
+            ]
+        },
+        {
+            "title": "Safeguarding Training Videos",
+            "slug": "safeguarding-videos",
+            "school": null,
+            "replaces": ["https://intranet.cranleigh.org/safeguarding-video/", "https://intranet.cranleigh.org/safeguarding-videos/"],
+            "_comment": "The videos are unlisted Vimeo links, so they're added in the admin rather than kept in this public repo.",
+            "tiles": []
         }
     ]
 }
