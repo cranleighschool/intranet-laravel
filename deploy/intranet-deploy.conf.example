@@ -1,0 +1,21 @@
+# Settings for intranet-deploy. Copy to /etc/intranet-deploy.conf and make it readable by root only:
+#   sudo install -m 600 deploy/intranet-deploy.conf.example /etc/intranet-deploy.conf
+# Every setting has a default (shown), so only change what differs.
+
+# DEPLOY_ROOT=/var/www/intranet
+# GITHUB_REPO=cranleighschool/intranet-laravel
+
+# A fine-grained GitHub token with "Deployments: Read and write" on this repository only. It records each
+# deploy on GitHub, which the README's deployment badge shows. Leave it empty to deploy without recording.
+GITHUB_TOKEN=
+
+# ENVIRONMENT_URL=https://intranet.cranleigh.org
+
+# Checked after switching to a new release. If it doesn't answer with success, the previous release goes back.
+HEALTH_URL=https://intranet.cranleigh.org/up
+
+# WEB_USER=apache
+# PHP_FPM_SERVICE=php-fpm
+# KEEP_RELEASES=5
+# PHP=php
+# COMPOSER=composer

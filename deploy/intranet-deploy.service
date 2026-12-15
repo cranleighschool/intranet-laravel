@@ -1,0 +1,12 @@
+# Deploys the latest Cranleigh Intranet release, if it isn't live already. Started by intranet-deploy.timer.
+# Install: sudo cp deploy/intranet-deploy.{service,timer} /etc/systemd/system/
+# Logs:    journalctl -u intranet-deploy
+
+[Unit]
+Description=Deploy the latest Cranleigh Intranet release
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/intranet-deploy

@@ -125,27 +125,23 @@ The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL`
 
 ### Code and hosting
 - [x] `git init`, create `cranleighschool/intranet-laravel` on GitHub, and push. Check that `.env` isn't committed.
-- [ ] House style: commit the built CSS and JS so the server needs no Node. Remove `/public/build` from `.gitignore`, then run `npm run build` before each commit that changes the front end.
-- [ ] Write a deploy script for `csweb03` that runs the "Updating" steps in the README (`git pull`, `composer install`, `npm ci && npm run build`, `migrate --force`, `optimize`).
-  - Wrap it in `php artisan down --render=errors.503 --retry=60 --refresh=60` and `php artisan up`, so visitors see the maintenance page and their open pages come back by themselves.
-  - Decide how it's triggered: GitHub's own runners can't reach `csweb03`, so either a self-hosted runner on the server or a script on the server that checks for new releases.
-  - Have it record a GitHub deployment to the `production` environment, so the README's deployment badge shows its status. Until then the badge says "no status".
-- [ ] `csweb03` (RHEL): install PHP 8.5 and PHP-FPM, Composer and Node, then set up the site as in the README's "First deploy", using a staging name first (e.g. `intranet-new.cranleigh.org`) and the `*.cranleigh.org` wildcard certificate.
-- [ ] Database: create a MariaDB database and user (SQLite is only for local), and set the `DB_*` values in `.env`.
+- [x] House style: commit the built CSS and JS so the server needs no Node. `public/build` is committed, a pre-commit hook rebuilds it, and the Tests workflow checks it's up to date.
+- [x] Deploys: `deploy/intranet-deploy.sh` runs on `csweb03` from a systemd timer, installs each new GitHub release into its own folder and switches over with no downtime (README, "How deploys work").
+- [ ] `csweb03` (RHEL): install PHP 8.5, PHP-FPM, Composer and `policycoreutils-python-utils` (no Node or git needed).
+- [ ] Database: create a MariaDB database and user (SQLite is only for local).
+- [ ] Create a fine-grained GitHub token with **Deployments: Read and write** on `cranleighschool/intranet-laravel` only, for `/etc/intranet-deploy.conf`. It lets the README's deployment badge show each deploy. Store it in the IT password vault, and note when it expires.
 
 ### First deploy
-- [ ] Copy `.env.example` to `.env` and set:
-  - `APP_ENV=production`, `APP_DEBUG=false`
-  - `APP_URL`
-  - the database details
-  - the Google keys (section 1)
-- [ ] `php artisan key:generate`
-- [ ] Copy `storage/app/public/icons/wordpress/` from your machine to the same place on the server **before** seeding. The seeder uses those local icons when they're there, and falls back to the WordPress URLs when they're not.
-- [ ] `php artisan migrate --seed`. This creates the roles and permissions and imports the WordPress tiles. Production gets **no** demo users or fake clicks: those only exist in my local database.
-- [ ] `php artisan storage:link` (uploaded icons are served from `public/storage`)
-- [ ] `php artisan intranet:grant-super-admin you@cranleigh.org`
-- [ ] Add the Laravel scheduler cron (`* * * * * php artisan schedule:run`, as the `apache` user). It runs the nightly clean-ups the privacy notice promises.
-- [ ] Google Analytics: create a GA4 property and a web data stream for `https://intranet.cranleigh.org`, then put its measurement ID (`G-…`) in `.env` as `GOOGLE_ANALYTICS_ID` and run `php artisan optimize`. In GA4, set **Data retention** to match the privacy notice.
+Follow the README's "Setting up the server (once)". In order:
+- [ ] Folders, SELinux labels and `shared/.env`: the Google keys from section 1, and `GOOGLE_ANALYTICS_ID`.
+- [ ] Install the deploy script, `/etc/intranet-deploy.conf` and the systemd units, then run `sudo intranet-deploy` by hand.
+- [ ] Apache virtual host: document root `/var/www/intranet/current/public`, wildcard certificate. Try a staging name first (e.g. `intranet-new.cranleigh.org`), with `ENVIRONMENT_URL` and `HEALTH_URL` to match.
+- [ ] Copy `storage/app/public/icons/wordpress/` from your machine to `shared/storage/app/public/icons/wordpress/` **before** seeding. The seeder uses those local icons when they're there, and falls back to the WordPress URLs when they're not.
+- [ ] `php artisan db:seed --force`, then `intranet:grant-super-admin`. Production gets **no** demo users or fake clicks: those only exist in my local database.
+- [ ] Add the Laravel scheduler cron for the `apache` user. It runs the nightly clean-ups the privacy notice promises.
+- [ ] `sudo systemctl enable --now intranet-deploy.timer`, then push a small change and check it goes live within about 5 minutes, and that the deployment badge turns green.
+- [ ] Try `sudo intranet-deploy rollback` once, then `sudo intranet-deploy` to go forward again.
+- [ ] Google Analytics: create a GA4 property and a web data stream for `https://intranet.cranleigh.org`, put its measurement ID (`G-…`) in `shared/.env` as `GOOGLE_ANALYTICS_ID`, and clear and rebuild the caches. In GA4, set **Data retention** to match the privacy notice.
 
 ### Health and monitoring
 - [ ] `fredbradley/laravel-version-health-check` is installed, but `spatie/laravel-health` (which it needs) isn't set up yet. Configure it as in your other apps (a `HealthCheckServiceProvider` and the `/health` route), or remove both packages.

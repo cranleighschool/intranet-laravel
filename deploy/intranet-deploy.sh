@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+#
+# Deploys the Cranleigh Intranet on csweb03 from its GitHub releases.
+#
+#   intranet-deploy             Deploy the latest release, if it isn't live already. The systemd timer runs this.
+#   intranet-deploy v1.2.3      Deploy a particular release, e.g. to go forward again after a rollback.
+#   intranet-deploy rollback    Switch back to the previous release. Doesn't undo its migrations.
+#   intranet-deploy status      Show the live release and the ones kept on disk.
+#
+# Each release goes into its own folder, and the "current" link is switched to it in one step once it's ready,
+# so visitors never see a half-deployed site. The web server's document root is $DEPLOY_ROOT/current/public.
+#
+#   $DEPLOY_ROOT/
+#   ├── releases/v1.2.3/   one folder per release (the newest $KEEP_RELEASES by version are kept)
+#   ├── shared/.env        linked into every release
+#   ├── shared/storage/    linked into every release (uploads, logs, sessions)
+#   └── current -> releases/v1.2.3
+#
+# Settings come from /etc/intranet-deploy.conf (see deploy/intranet-deploy.conf.example).
+# Install: sudo install -m 755 deploy/intranet-deploy.sh /usr/local/sbin/intranet-deploy
+
+set -euo pipefail
+
+CONFIG_FILE="${INTRANET_DEPLOY_CONFIG:-/etc/intranet-deploy.conf}"
+if [ -r "$CONFIG_FILE" ]; then
+    # shellcheck source=/dev/null
+    . "$CONFIG_FILE"
+fi
+
+DEPLOY_ROOT="${DEPLOY_ROOT:-/var/www/intranet}"
+GITHUB_REPO="${GITHUB_REPO:-cranleighschool/intranet-laravel}"
+GITHUB_TOKEN="${GITHUB_TOKEN-}"                # Only needed to record deployments (the README's badge).
+ENVIRONMENT_URL="${ENVIRONMENT_URL:-https://intranet.cranleigh.org}"
+HEALTH_URL="${HEALTH_URL-}"                    # Checked after switching; a failure switches back.
+WEB_USER="${WEB_USER-apache}"                  # Runs artisan. Set it empty to run as whoever runs this script.
+PHP_FPM_SERVICE="${PHP_FPM_SERVICE-php-fpm}"   # Reloaded to clear OPcache. Set it empty to skip.
+KEEP_RELEASES="${KEEP_RELEASES:-5}"
+PHP="${PHP:-php}"
+COMPOSER="${COMPOSER:-composer}"
+
+RELEASES="$DEPLOY_ROOT/releases"
+SHARED="$DEPLOY_ROOT/shared"
+CURRENT="$DEPLOY_ROOT/current"
+API="https://api.github.com/repos/$GITHUB_REPO"
+
+DEPLOYMENT_ID=""
+NEW_RELEASE=""
+SWITCHED_FROM=""
+
+log() { echo "[intranet-deploy] $*"; }
+fail() { echo "[intranet-deploy] $*" >&2; exit 1; }
+
+# Runs a command as the web server's user, so the files it writes (logs, caches) stay writable by the site.
+as_web_user() {
+    if [ -n "$WEB_USER" ] && [ "$(id -un)" != "$WEB_USER" ]; then
+        runuser -u "$WEB_USER" -- "$@"
+    else
+        "$@"
+    fi
+}
+
+github() {
+    local method="$1" path="$2" body="${3:-}"
+    local args=(-fsSL --max-time 30 -X "$method" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+    [ -n "$GITHUB_TOKEN" ] && args+=(-H "Authorization: Bearer $GITHUB_TOKEN")
+    [ -n "$body" ] && args+=(-d "$body")
+    curl "${args[@]}" "$API$path"
+}
+
+# Reads one field from the JSON on stdin. PHP is on the server anyway, so this needs no jq.
+json_field() {
+    "$PHP" -r '$d = json_decode(stream_get_contents(STDIN), true); echo $d[$argv[1]] ?? "";' "$1"
+}
+
+json_string() {
+    "$PHP" -r 'echo json_encode($argv[1]);' "$1"
+}
+
+live_release() {
+    if [ -L "$CURRENT" ]; then basename "$(readlink "$CURRENT")"; fi
+}
+
+# The rename makes the switch atomic: the link is never missing, even for a moment.
+point_current_at() {
+    ln -sfn "releases/$1" "$CURRENT.next"
+    "$PHP" -r 'rename($argv[1], $argv[2]) || exit(1);' "$CURRENT.next" "$CURRENT"
+}
+
+reload_php() {
+    if [ -n "$PHP_FPM_SERVICE" ] && command -v systemctl > /dev/null 2>&1; then
+        systemctl reload "$PHP_FPM_SERVICE"
+    fi
+}
+
+# Records the deploy on GitHub, for the README's deployment badge. Skipped without a token; never fatal.
+start_deployment() {
+    [ -n "$GITHUB_TOKEN" ] || return 0
+    local body
+    body="{\"ref\":$(json_string "$1"),\"environment\":\"production\",\"auto_merge\":false,\"required_contexts\":[],\"description\":\"intranet-deploy on $(hostname -s)\"}"
+    DEPLOYMENT_ID="$(github POST /deployments "$body" | json_field id)" || DEPLOYMENT_ID=""
+    deployment_status in_progress "Deploying $1"
+}
+
+deployment_status() {
+    [ -n "$DEPLOYMENT_ID" ] || return 0
+    local body="{\"state\":\"$1\",\"description\":$(json_string "$2"),\"environment_url\":$(json_string "$ENVIRONMENT_URL")}"
+    github POST "/deployments/$DEPLOYMENT_ID/statuses" "$body" > /dev/null || log "Couldn't record the deployment status on GitHub."
+}
+
+# Puts things back as they were, then ends the script (it must exit: errexit alone isn't reliable inside a trap).
+on_error() {
+    local line="$1"
+    trap - ERR
+    if [ -n "$SWITCHED_FROM" ]; then
+        log "Switching back to $SWITCHED_FROM."
+        { point_current_at "$SWITCHED_FROM" && reload_php; } || log "Couldn't switch back. Check $CURRENT by hand."
+    fi
+    if [ -n "$NEW_RELEASE" ] && [ "$(live_release || true)" != "$NEW_RELEASE" ]; then
+        rm -rf "${RELEASES:?}/$NEW_RELEASE" || true
+    fi
+    deployment_status failure "Failed at line $line" || true
+    echo "[intranet-deploy] Deploy failed at line $line. The live release is $(live_release || true)." >&2
+    exit 1
+}
+
+deploy() {
+    local tag="$1" live
+    live="$(live_release)"
+
+    [ -r "$SHARED/.env" ] || fail "$SHARED/.env is missing. Set up the server as in the README first."
+    [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || fail "'$tag' doesn't look like a release tag."
+    if [ "$tag" = "$live" ]; then
+        log "$tag is already live. To pick up a change to .env, use Admin → System → Clear and rebuild caches."
+        return 0
+    fi
+
+    trap 'on_error $LINENO' ERR
+    start_deployment "$tag"
+
+    log "Deploying $tag (live: ${live:-nothing yet})."
+    NEW_RELEASE="$tag"
+    local dir="$RELEASES/$tag"
+    rm -rf "$dir"  # A left-over copy, e.g. from before a rollback. Never the live one (checked above).
+    mkdir -p "$dir"
+
+    # The tag's files from GitHub. They include public/build, so no Node is needed here.
+    curl -fsSL --max-time 300 "https://github.com/$GITHUB_REPO/archive/refs/tags/$tag.tar.gz" \
+        | tar -xz -C "$dir" --strip-components=1
+
+    # Uploads, logs and sessions live in shared/, so they survive every release.
+    rm -rf "$dir/storage" "$dir/.env"
+    ln -s "$SHARED/storage" "$dir/storage"
+    ln -s "$SHARED/.env" "$dir/.env"
+    ln -s "../storage/app/public" "$dir/public/storage"
+
+    # --no-scripts: Laravel's own scripts run below as the web server's user, so nothing the app writes
+    # (a log line, a cache file) ends up owned by root where the site can't change it.
+    log "Installing PHP packages."
+    (cd "$dir" && COMPOSER_ALLOW_SUPERUSER=1 "$COMPOSER" install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts)
+
+    # Laravel writes its caches here, so the web server's user must own it.
+    if [ -n "$WEB_USER" ]; then chown -R "$WEB_USER" "$dir/bootstrap/cache"; fi
+    if command -v restorecon > /dev/null 2>&1; then restorecon -R "$dir" > /dev/null 2>&1 || true; fi
+    (cd "$dir" && as_web_user "$PHP" artisan package:discover)
+
+    log "Migrating the database."
+    (cd "$dir" && as_web_user "$PHP" artisan migrate --force --no-interaction)
+
+    log "Caching config, routes, views and events."
+    (cd "$dir" && as_web_user "$PHP" artisan optimize)
+
+    log "Switching to $tag."
+    SWITCHED_FROM="$live"
+    point_current_at "$tag"
+    reload_php
+
+    # Not on the very first deploy: there's nothing to switch back to, and the web server may not be set up yet.
+    if [ -n "$HEALTH_URL" ] && [ -n "$live" ]; then
+        sleep 2
+        curl -fsS --max-time 15 -o /dev/null "$HEALTH_URL" || { log "$HEALTH_URL didn't respond with success."; false; }
+    fi
+    SWITCHED_FROM=""
+    trap - ERR
+
+    deployment_status success "Deployed $tag"
+    clean_up_old_releases
+    log "$tag is live."
+}
+
+# Release folders by version, oldest first (v1.2.10 after v1.2.9).
+releases_by_version() {
+    ls -1 "$RELEASES" 2> /dev/null | sort -V
+}
+
+clean_up_old_releases() {
+    local live total name index=0
+    live="$(live_release)"
+    total="$(releases_by_version | wc -l | tr -d ' ')"
+    # Keep the newest few for rollback, and the live one whatever its version.
+    for name in $(releases_by_version); do
+        index=$((index + 1))
+        if [ $((total - index)) -ge "$KEEP_RELEASES" ] && [ "$name" != "$live" ]; then
+            log "Removing old release $name."
+            rm -rf "${RELEASES:?}/$name"
+        fi
+    done
+}
+
+rollback() {
+    local live previous="" name
+    live="$(live_release)"
+    [ -n "$live" ] || fail "Nothing is live, so there's nothing to roll back from."
+
+    # The newest release on disk that's older than the live one.
+    for name in $(releases_by_version); do
+        if [ "$name" = "$live" ]; then break; fi
+        previous="$name"
+    done
+    [ -n "$previous" ] || fail "There's no earlier release on disk to roll back to."
+
+    log "Rolling back from $live to $previous. Database migrations aren't undone."
+    start_deployment "$previous"
+    point_current_at "$previous"
+    reload_php
+    deployment_status success "Rolled back to $previous"
+    log "$previous is live. The timer will deploy the latest release again in a few minutes unless you stop it:"
+    log "  systemctl stop intranet-deploy.timer"
+}
+
+status() {
+    echo "Live: $(live_release || true)"
+    echo "On disk:"
+    releases_by_version | sed 's/^/  /'
+}
+
+latest_release() {
+    local tag
+    tag="$(github GET /releases/latest | json_field tag_name)" || fail "Couldn't read the latest release from GitHub."
+    [ -n "$tag" ] || fail "GitHub has no releases for $GITHUB_REPO yet."
+    echo "$tag"
+}
+
+main() {
+    mkdir -p "$RELEASES"
+    # One deploy at a time, whether from the timer or by hand.
+    exec 9> "$DEPLOY_ROOT/.deploy.lock"
+    if command -v flock > /dev/null 2>&1; then
+        flock -n 9 || fail "Another deploy is running."
+    fi
+
+    case "${1:-latest}" in
+        latest)
+            local tag
+            tag="$(latest_release)"
+            if [ "$tag" = "$(live_release)" ]; then
+                exit 0  # Already live: the timer's usual case, so say nothing.
+            fi
+            deploy "$tag"
+            ;;
+        rollback) rollback ;;
+        status) status ;;
+        -h | --help | help) sed -n '3,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+        *) deploy "$1" ;;
+    esac
+}
+
+main "$@"

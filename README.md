@@ -83,7 +83,7 @@ cd ~/Herd/intranet-laravel
 composer run setup
 ```
 
-`composer run setup` installs the PHP and Node packages, creates `.env` from `.env.example`, generates the app key, creates the SQLite database and builds the CSS and JS.
+`composer run setup` installs the PHP and Node packages, creates `.env` from `.env.example`, generates the app key, creates the SQLite database and builds the CSS and JS. Installing the Node packages also turns on the git pre-commit hook (see [Front-end build](#front-end-build)).
 
 Then fill the database with the tiles copied from the WordPress site, and link the storage folder so uploaded icons can be shown:
 
@@ -194,10 +194,10 @@ Things to know:
 
 Super admins can make other people super admins in **Admin → Users & roles**, so normally that's all it takes. If the only super admin has left, or nobody can sign in to do it, someone with access to `csweb03` can do it from the command line:
 
-1. Sign in to `csweb03` and go to the site's folder:
+1. Sign in to `csweb03` and go to the live release's folder:
 
    ```bash
-   cd /var/www/intranet
+   cd /var/www/intranet/current
    ```
 
 2. Make the new person a super admin. Run it as the `apache` user, so any log file it creates can still be written to by the website. `--name` is only needed if they've never signed in to the intranet:
@@ -217,116 +217,153 @@ The intranet is for internal use only. It runs on **`csweb03`**, a RHEL server, 
 
 The home page (`/`) is the **default Chrome homepage for everyone at the school**, set by group policy. In practice:
 - Every page someone lands on from Chrome must work without signing in. Keep it that way.
-- If the site is down or slow, the whole school notices the next time they open Chrome. Deploy outside the start of the school day, and check the home page straight after.
+- If the site is down or slow, the whole school notices the next time they open Chrome.
 
-There's no deploy script in this repo yet. Writing one is on the list in [`todos.md`](todos.md), section 4.
+### How deploys work
+
+GitHub can't reach `csweb03`, so the server fetches new releases itself:
+
+1. You push to `main`. **Tests** runs, and if it passes, **Bump version** publishes a release (`v1.2.3`).
+2. On `csweb03`, a systemd timer runs [`intranet-deploy`](deploy/intranet-deploy.sh) every 5 minutes. It asks GitHub for the latest release, and if it isn't live yet, it:
+   - downloads it into a new folder, `releases/v1.2.3`, and links in the shared `.env` and `storage/`
+   - runs `composer install`, `migrate --force` and `optimize` there, while the old release keeps serving
+   - switches the `current` link to the new folder in one step, and reloads PHP-FPM
+   - checks `/up`, and switches back to the previous release if it doesn't answer
+   - records the deploy on GitHub, which the deployment badge at the top of this README shows
+   - keeps the newest 5 releases on disk for rollback
+
+So every change that passes the tests is live within about 5 minutes, with no downtime. The server only makes outgoing connections to GitHub, and it only ever runs tagged releases of `main`, never code from pull requests.
+
+```text
+/var/www/intranet/
+├── releases/v1.2.3/   one folder per release
+├── shared/.env        linked into every release
+├── shared/storage/    linked into every release: uploads, logs, sessions
+└── current -> releases/v1.2.3     Apache serves current/public
+```
+
+### Day to day
+
+Each command is run on `csweb03`.
+
+| To | Run |
+| --- | --- |
+| See what's live and what's on disk | `sudo intranet-deploy status` |
+| Deploy the latest release now, without waiting for the timer | `sudo intranet-deploy` |
+| Go back to the previous release | `sudo intranet-deploy rollback`, then `sudo systemctl stop intranet-deploy.timer` so the timer doesn't deploy the latest again |
+| Deploy a particular release, e.g. to go forward again | `sudo intranet-deploy v1.2.3` |
+| Pause or restart automatic deploys | `sudo systemctl stop intranet-deploy.timer` / `sudo systemctl start intranet-deploy.timer` |
+| Read the deploy log | `journalctl -u intranet-deploy` |
+| Pick up a change to `shared/.env` | **Admin → System → Clear and rebuild caches**, or `cd /var/www/intranet/current && sudo -u apache php artisan optimize` |
+
+Rolling back doesn't undo database migrations, so keep migrations backwards-compatible where you can, e.g. add columns before the code that needs them.
+
+For a big change that should happen with the site down, use the same maintenance page as **Admin → System**:
+
+```bash
+cd /var/www/intranet/current && sudo -u apache php artisan down --render=errors.503 --retry=60 --refresh=60
+```
+
+Then `sudo -u apache php artisan up` when it's done.
+
+Never run `migrate:fresh` or `db:seed` in production: they would wipe or duplicate live data. The WordPress seeder is safe to run more than once, but it would put back any WordPress tiles that admins have since deleted or taken off a page, and reset their order.
+
+Back up `shared/storage/app/public` (uploaded icons, which aren't in git) along with the database. The releases themselves can always be downloaded again.
 
 ### What the server needs
 
 - PHP 8.5 (on RHEL, from the Remi repository), PHP-FPM, and these extensions: `pdo_mysql`, `mbstring`, `xml`, `intl`, `curl`, `zip`, `bcmath`, `fileinfo`
-- Composer
-- Node and npm. `public/build` isn't committed, so the CSS and JS are built on the server.
+- Composer, `curl` and `tar`
 - MariaDB (or MySQL)
-- A web server: the steps below use Apache (`httpd`)
+- Apache (`httpd`)
+- `policycoreutils-python-utils`, for `semanage`
 
-### First deploy
+There's no need for Node or git: the built CSS and JS are part of each release.
+
+### Setting up the server (once)
 
 1. Create a MariaDB database and user for the intranet.
-2. Clone the repo into place, for example `/var/www/intranet`, then install the packages and build the assets:
+2. Create the folders, and let Apache write to `storage`:
 
    ```bash
-   composer install --no-dev --optimize-autoloader
+   sudo mkdir -p /var/www/intranet/releases /var/www/intranet/shared/storage/{app/public,framework/{cache/data,sessions,views},logs}
    ```
 
    ```bash
-   npm ci && npm run build
+   sudo chown -R apache:apache /var/www/intranet/shared/storage
    ```
 
-3. Copy `.env.example` to `.env` and set:
-   - `APP_ENV=production` and `APP_DEBUG=false`
-   - `APP_URL=https://intranet.cranleigh.org`. Use exactly this, because the Google sign-in callback address is built from it.
-   - the `DB_*` details
-   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
-
-   Then run `php artisan key:generate`.
-4. Let the web server write to `storage/` and `bootstrap/cache/`. RHEL has SELinux turned on, so the folders also need the right label. The last command lets PHP connect to Google to finish signing people in:
+3. RHEL has SELinux turned on. Label the folders Apache writes to, so the labels survive future deploys. The last command lets PHP connect to Google to finish signing people in:
 
    ```bash
-   sudo chown -R apache:apache storage bootstrap/cache
+   sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/intranet/shared/storage(/.*)?"
    ```
 
    ```bash
-   sudo chcon -R -t httpd_sys_rw_content_t storage bootstrap/cache
+   sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/intranet/releases/[^/]+/bootstrap/cache(/.*)?"
+   ```
+
+   ```bash
+   sudo restorecon -R /var/www/intranet
    ```
 
    ```bash
    sudo setsebool -P httpd_can_network_connect on
    ```
 
-5. Add an Apache virtual host for `intranet.cranleigh.org`:
-   - Point its `DocumentRoot` at the `public/` folder, with `AllowOverride All` so Laravel's `.htaccess` works.
+4. Create `/var/www/intranet/shared/.env` from [`.env.example`](.env.example), readable only by Apache (`sudo chown apache:apache` and `sudo chmod 600`). Set:
+   - `APP_ENV=production` and `APP_DEBUG=false`
+   - `APP_KEY`: generate one with `php -r 'echo "base64:".base64_encode(random_bytes(32)), PHP_EOL;'`
+   - `APP_URL=https://intranet.cranleigh.org`. Use exactly this, because the Google sign-in callback address is built from it.
+   - the `DB_*` details
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_ANALYTICS_ID`
+5. Install the deploy script, its settings and the systemd units, from a copy of this repo:
+
+   ```bash
+   sudo install -m 755 deploy/intranet-deploy.sh /usr/local/sbin/intranet-deploy
+   ```
+
+   ```bash
+   sudo install -m 600 deploy/intranet-deploy.conf.example /etc/intranet-deploy.conf
+   ```
+
+   ```bash
+   sudo cp deploy/intranet-deploy.service deploy/intranet-deploy.timer /etc/systemd/system/
+   ```
+
+   In `/etc/intranet-deploy.conf`, set `GITHUB_TOKEN` to a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with **Deployments: Read and write** on this repository only, so deploys show on GitHub. Check `PHP_FPM_SERVICE` matches the PHP-FPM service name on the server.
+6. Run the first deploy by hand, and watch it:
+
+   ```bash
+   sudo intranet-deploy
+   ```
+
+7. Add an Apache virtual host for `intranet.cranleigh.org`:
+   - Set its `DocumentRoot` to `/var/www/intranet/current/public`, with `Options FollowSymLinks` and `AllowOverride All` so Laravel's `.htaccess` works.
    - Pass `.php` files to PHP-FPM.
    - For HTTPS, use the `*.cranleigh.org` wildcard certificate and key.
    - Redirect plain `http://` to `https://`.
-6. Copy `storage/app/public/icons/wordpress/` from a machine that has run `intranet:import-wordpress-images`. Git doesn't hold uploaded files, so this has to be done by hand. Do it **before** seeding, so the tiles use the local icons.
-7. Create the tables, roles and the tiles copied from WordPress:
+8. Copy the icons from a machine that has run `intranet:import-wordpress-images` into `/var/www/intranet/shared/storage/app/public/icons/wordpress/`. Git doesn't hold uploaded files, so this has to be done by hand. Do it **before** seeding, so the tiles use the local icons.
+9. Add the roles and the tiles copied from WordPress, then make yourself a super admin:
 
    ```bash
-   php artisan migrate --seed --force
-   ```
-
-8. Link the storage folder and make yourself a super admin:
-
-   ```bash
-   php artisan storage:link
+   cd /var/www/intranet/current && sudo -u apache php artisan db:seed --force
    ```
 
    ```bash
-   php artisan intranet:grant-super-admin you@cranleigh.org
+   sudo -u apache php artisan intranet:grant-super-admin you@cranleigh.org
    ```
 
-9. Cache the configuration, routes and views. Run this again after every change to `.env`:
+10. Add the Laravel scheduler to the `apache` user's crontab (`sudo crontab -u apache -e`): `* * * * * cd /var/www/intranet/current && php artisan schedule:run >> /dev/null 2>&1`. This runs the nightly clean-ups that the privacy notice promises, so don't skip it.
+11. Turn on automatic deploys:
 
-   ```bash
-   php artisan optimize
-   ```
+    ```bash
+    sudo systemctl daemon-reload && sudo systemctl enable --now intranet-deploy.timer
+    ```
 
-10. Add the Laravel scheduler to the `apache` user's crontab: `* * * * * cd /var/www/intranet && php artisan schedule:run >> /dev/null 2>&1`. This runs the nightly clean-ups that the privacy notice promises, so don't skip it.
-11. Point Nagios at `https://intranet.cranleigh.org/up`, which returns 200 when the app is running.
+12. Point Nagios at `https://intranet.cranleigh.org/up`, which returns 200 when the app is running.
 
-### Updating
-
-```bash
-git pull
-```
-
-```bash
-composer install --no-dev --optimize-autoloader
-```
-
-```bash
-npm ci && npm run build
-```
-
-```bash
-php artisan migrate --force
-```
-
-```bash
-php artisan optimize
-```
-
-To take the site down from the command line during an update, use the same maintenance page:
-
-```bash
-php artisan down --render=errors.503 --retry=60 --refresh=60
-```
-
-Then `php artisan up` when it's done. Without `--render`, visitors still see the maintenance page, but with the default message.
-
-Never run `migrate:fresh` or `db:seed` in production: they would wipe or duplicate live data. The WordPress seeder is safe to run more than once, but it would put back any WordPress tiles that admins have since deleted or taken off a page, and reset their order.
-
-Uploaded icons live in `storage/app/public` and aren't in git, so include that folder in the server's backups along with the database.
+If you change the deploy script or its units in this repo, install them on the server again (step 5). The server runs its installed copy, not the one in each release.
 
 ## Artisan commands
 
@@ -358,10 +395,23 @@ vendor/bin/phpstan analyse
 
 Tests use an in-memory SQLite database, so they never touch your local data. Add or update a test with any change in behaviour.
 
+### Front-end build
+
+The built CSS and JS in `public/build` are committed, so the server needs no Node. A git pre-commit hook ([`.githooks/pre-commit`](.githooks/pre-commit)) keeps them up to date:
+- **When it runs:** before each commit, unless every staged file is in `tests/`, `database/`, `.github/` or `.githooks/`, or is Markdown. Tailwind finds class names anywhere in the project, so most changes can affect the CSS.
+- **What it does:** runs `npm run build` and stages any changes in `public/build`.
+- **Turning it on:** `npm install` does this, using the `prepare` script, which sets `git config core.hooksPath .githooks`.
+- **Skipping it once:** `git commit --no-verify`.
+- **What it builds from:** the files on disk, not only the staged ones. So if you commit part of your changes, the build may include the rest.
+
+If the build is missing or out of date, the Tests workflow fails with "public/build is out of date". Run `npm run build` and commit the result.
+
+Dependabot's npm pull requests can't rebuild `public/build`, so the check lets them through. After merging one, run `npm run build` and commit the result.
+
 ### GitHub Actions
 
 - **Tests** (`.github/workflows/tests.yml`) runs on every push to `main` and every pull request:
-  - it installs the packages and builds the CSS and JS
+  - it installs the packages, builds the CSS and JS, and fails if the result differs from the committed `public/build` (except on Dependabot's pull requests)
   - it checks the code style with Pint and runs Larastan
   - it runs the tests and fails if coverage drops below 80%
   - after a passing run on `main`, it updates the coverage badge (stored on the `badges` branch)
@@ -394,6 +444,7 @@ Tests use an in-memory SQLite database, so they never touch your local data. Add
 | `resources/views/errors/404.blade.php`, `503.blade.php` | The not-found and maintenance pages. The maintenance page has inline styles, because it's shown without booting the app. |
 | `resources/views/components/google-analytics.blade.php` | The Google Analytics 4 tag |
 | `routes/console.php` | The nightly clean-up jobs |
+| `deploy/` | The deploy script, its example settings and its systemd service and timer (see [How deploys work](#how-deploys-work)) |
 
 **Click tracking:**
 - Each tile's link stays the real destination, so copying the link and opening it in a new tab both work.

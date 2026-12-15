@@ -1,0 +1,14 @@
+# Checks GitHub for a new Cranleigh Intranet release every 5 minutes.
+# Turn on:  sudo systemctl enable --now intranet-deploy.timer
+# Pause:    sudo systemctl stop intranet-deploy.timer   (e.g. after a rollback)
+
+[Unit]
+Description=Check for a new Cranleigh Intranet release every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target
