@@ -26,6 +26,14 @@ it('404s for unknown pages', function () {
     $this->get('/juniors/staff')->assertNotFound();
 });
 
+it('shows the intranet\'s own not-found page, with links to the four pages', function () {
+    $this->get('/no-such-page')
+        ->assertNotFound()
+        ->assertSee('Sorry, we can')
+        ->assertSee(Audience::SeniorStaff->url())
+        ->assertSee(route('privacy'));
+});
+
 it('shows only active links tagged for the page, in that page\'s order', function () {
     $mail = Link::factory()->on(Audience::SeniorStaff, Audience::PrepPupils)->create(['title' => 'Google Mail']);
     $isams = Link::factory()->on(Audience::SeniorStaff)->create(['title' => 'iSAMS']);
