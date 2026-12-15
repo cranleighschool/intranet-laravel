@@ -12,7 +12,7 @@
                 @error('newName') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
             </div>
             <div>
-                <input type="email" wire:model="newEmail" placeholder="name@{{ config('intranet.google_domain') }}" aria-label="Email" class="w-72 rounded-md border border-slate-300 px-3 py-2 text-sm">
+                <input type="email" wire:model="newEmail" placeholder="{{ 'username@' . config('intranet.google_domain') }}" aria-label="Email" class="w-72 rounded-md border border-slate-300 px-3 py-2 text-sm">
                 @error('newEmail') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
             </div>
             <button class="cursor-pointer rounded-md bg-cranleigh px-4 py-2 text-sm font-semibold text-white">Add</button>
