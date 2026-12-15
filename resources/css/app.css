@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+@config '../../tailwind.config.js';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+/* Fonts come from the Cranleigh Adobe Fonts kit (see layouts). */
+@theme {
+    --font-sans: 'proxima-nova', ui-sans-serif, system-ui, sans-serif;
+    --font-heading: 'anth', 'proxima-nova', ui-sans-serif, system-ui, sans-serif;
+}
+
+/*
+ * The container as it came out on the WordPress site, where the theme's old css/base.css overrode Tailwind's:
+ * 950px wide with 10px gutters on desktop, 720px on tablets, full width with 20px gutters on phones.
+ */
+@utility container {
+    width: 100%;
+    margin-inline: auto;
+    padding-inline: 20px;
+
+    @media (width >= 600px) {
+        max-width: 600px;
+    }
+    @media (width >= 728px) {
+        max-width: 728px;
+    }
+    @media (width >= 762px) {
+        max-width: 720px;
+        padding-inline: 10px;
+    }
+    @media (width >= 940px) {
+        max-width: 950px;
+    }
+}
+
+@layer base {
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        font-family: var(--font-heading);
+        font-weight: 400;
+    }
+
+    /* Colours come from tailwind.config.js, which Tailwind 4 doesn't expose as CSS variables, so use @apply. */
+    .intranet a {
+        @apply text-cranleigh-clay;
+    }
+
+    /* Paragraph spacing from the WordPress theme's css/base.css (Tailwind's preflight removes it). */
+    .intranet p {
+        margin-block: 1.5rem;
+        line-height: 1.5rem;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+}
+
+@utility cran-drop-menu {
+    @apply items-center rounded px-3 py-2 transition hover:bg-cranleigh-chalk-lane;
+}
