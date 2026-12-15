@@ -1,8 +1,15 @@
 # Cranleigh Intranet
 
+[![Tests](https://img.shields.io/github/actions/workflow/status/cranleighschool/intranet-laravel/tests.yml?branch=main&label=tests)](https://github.com/cranleighschool/intranet-laravel/actions/workflows/tests.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcranleighschool%2Fintranet-laravel%2Fbadges%2Fcoverage.json)](https://github.com/cranleighschool/intranet-laravel/actions/workflows/tests.yml)
+[![Version](https://img.shields.io/github/v/release/cranleighschool/intranet-laravel?label=version)](https://github.com/cranleighschool/intranet-laravel/releases)
+[![Deployment](https://img.shields.io/github/deployments/cranleighschool/intranet-laravel/production?label=deployment)](https://github.com/cranleighschool/intranet-laravel/deployments)
+
 The Cranleigh School intranet: a set of pages of tiles that link staff and pupils to the systems they use every day (Google Mail, iSAMS, the VLE, SOCS and so on).
 
-It replaces the WordPress intranet at [intranet.cranleigh.org](https://intranet.cranleigh.org) (theme `intranet-2025`). The public pages look the same as the WordPress site and keep its addresses, so bookmarks still work. Behind them is an admin area where school admins manage the tiles.
+It replaces the old WordPress intranet ([cranleighschool/intranet](https://github.com/cranleighschool/intranet)) at [intranet.cranleigh.org](https://intranet.cranleigh.org). The public pages look the same as the WordPress site and keep its addresses, so bookmarks still work. Behind them is an admin area where school admins manage the tiles.
+
+It's an internal site, and its home page is the default homepage in Chrome for everyone at the school.
 
 - [What it does](#what-it-does)
 - [Built with](#built-with)
@@ -30,6 +37,8 @@ It replaces the WordPress intranet at [intranet.cranleigh.org](https://intranet.
 
 **Sign-in** is with Google Workspace (cranleigh.org accounts only). For now only admins need to sign in. See the [roadmap](#roadmap) for what's planned for everyone else.
 
+The first time someone signs in, they're made a **Pupil** if their email address has a number in it (e.g. `24smithj@cranleigh.org`), and **Staff** if it doesn't. A super admin can change this afterwards, which is how to fix the few staff whose addresses have a number in them.
+
 ### Roles
 
 | Role | Can |
@@ -51,7 +60,7 @@ Admin scoping works like this:
 - `laravel/socialite` for Google sign-in
 - `spatie/laravel-permission` for roles, and `spatie/laravel-activitylog` for a record of who changed what
 - Pest 4 for tests, Larastan (level 6) and Pint for code quality
-- SQLite locally; MySQL/MariaDB in production
+- SQLite locally; MariaDB in production
 
 ## Installing it locally
 
@@ -107,9 +116,9 @@ All settings live in `.env`. Apart from the usual Laravel ones (`APP_URL`, `DB_*
 | Key | What it's for |
 | --- | --- |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The OAuth client from Google Cloud Console. Step-by-step set-up is in [`todos.md`](todos.md), section 1. |
-| `GOOGLE_REDIRECT_URI` | Defaults to `${APP_URL}/auth/google/callback`. It must match the redirect URI on the Google client exactly. |
 | `INTRANET_GOOGLE_DOMAIN` | Only accounts on this Google Workspace domain can sign in. Default: `cranleigh.org`. |
-| `INTRANET_PUPIL_EMAIL_PATTERN` | A regular expression. Anyone signing in for the first time whose email matches it gets the Pupil role; everyone else gets Staff. Leave it empty to make everyone Staff. |
+
+Google sends people back to `APP_URL` + `/auth/google/callback` after they sign in, so the Google client's redirect URI must be exactly that, e.g. `https://intranet.cranleigh.org/auth/google/callback`. The site doesn't have to be reachable from outside school for this to work, because the redirect happens in the user's own browser.
 
 Never commit `.env`. Keep the production secrets in the IT password vault.
 
@@ -164,40 +173,69 @@ Things to know:
 
 ## Deploying
 
-The production site runs on the school's Plesk server, like our other Laravel apps. There's no deploy script in this repo yet: copying and adapting `deploy.sh` from `day-plus-booker` is on the list in [`todos.md`](todos.md), section 4.
+The intranet is for internal use only. It runs on **`csweb03`**, a RHEL server, at `https://intranet.cranleigh.org`, using the school's wildcard certificate for `*.cranleigh.org`.
+
+The home page (`/`) is the **default Chrome homepage for everyone at the school**, set by group policy. In practice:
+- Every page someone lands on from Chrome must work without signing in. Keep it that way.
+- If the site is down or slow, the whole school notices the next time they open Chrome. Deploy outside the start of the school day, and check the home page straight after.
+
+There's no deploy script in this repo yet. Writing one is on the list in [`todos.md`](todos.md), section 4.
+
+### What the server needs
+
+- PHP 8.5 (on RHEL, from the Remi repository), PHP-FPM, and these extensions: `pdo_mysql`, `mbstring`, `xml`, `intl`, `curl`, `zip`, `bcmath`, `fileinfo`
+- Composer
+- Node and npm. `public/build` isn't committed, so the CSS and JS are built on the server.
+- MariaDB (or MySQL)
+- A web server: the steps below use Apache (`httpd`)
 
 ### First deploy
 
-1. In Plesk, create the site with PHP 8.5 and an HTTPS certificate. Point its document root at `public/`.
-2. Create a MySQL/MariaDB database and user.
-3. Clone this repo onto the server, then install the packages and build the assets. `public/build` isn't committed, so the server needs Node for the last two commands:
+1. Create a MariaDB database and user for the intranet.
+2. Clone the repo into place, for example `/var/www/intranet`, then install the packages and build the assets:
 
    ```bash
    composer install --no-dev --optimize-autoloader
    ```
 
    ```bash
-   npm ci
+   npm ci && npm run build
+   ```
+
+3. Copy `.env.example` to `.env` and set:
+   - `APP_ENV=production` and `APP_DEBUG=false`
+   - `APP_URL=https://intranet.cranleigh.org`. Use exactly this, because the Google sign-in callback address is built from it.
+   - the `DB_*` details
+   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+
+   Then run `php artisan key:generate`.
+4. Let the web server write to `storage/` and `bootstrap/cache/`. RHEL has SELinux turned on, so the folders also need the right label. The last command lets PHP connect to Google to finish signing people in:
+
+   ```bash
+   sudo chown -R apache:apache storage bootstrap/cache
    ```
 
    ```bash
-   npm run build
+   sudo chcon -R -t httpd_sys_rw_content_t storage bootstrap/cache
    ```
 
-4. Copy `.env.example` to `.env` and set:
-   - `APP_ENV=production`, `APP_DEBUG=false` and `APP_URL`
-   - the `DB_*` details
-   - the Google keys and `INTRANET_PUPIL_EMAIL_PATTERN`
+   ```bash
+   sudo setsebool -P httpd_can_network_connect on
+   ```
 
-   Then run `php artisan key:generate`.
-5. Copy `storage/app/public/icons/wordpress/` from a machine that has run `intranet:import-wordpress-images`. Git doesn't hold uploaded files, so this has to be done by hand. Do it **before** seeding, so the tiles use the local icons.
-6. Create the tables, roles and the tiles copied from WordPress:
+5. Add an Apache virtual host for `intranet.cranleigh.org`:
+   - Point its `DocumentRoot` at the `public/` folder, with `AllowOverride All` so Laravel's `.htaccess` works.
+   - Pass `.php` files to PHP-FPM.
+   - For HTTPS, use the `*.cranleigh.org` wildcard certificate and key.
+   - Redirect plain `http://` to `https://`.
+6. Copy `storage/app/public/icons/wordpress/` from a machine that has run `intranet:import-wordpress-images`. Git doesn't hold uploaded files, so this has to be done by hand. Do it **before** seeding, so the tiles use the local icons.
+7. Create the tables, roles and the tiles copied from WordPress:
 
    ```bash
    php artisan migrate --seed --force
    ```
 
-7. Link the storage folder and make yourself a super admin:
+8. Link the storage folder and make yourself a super admin:
 
    ```bash
    php artisan storage:link
@@ -207,14 +245,14 @@ The production site runs on the school's Plesk server, like our other Laravel ap
    php artisan intranet:grant-super-admin you@cranleigh.org
    ```
 
-8. Cache the configuration, routes and views (run this again after every change to `.env`):
+9. Cache the configuration, routes and views. Run this again after every change to `.env`:
 
    ```bash
    php artisan optimize
    ```
 
-9. Add the Laravel scheduler to cron: `* * * * * cd /path/to/site && php artisan schedule:run >> /dev/null 2>&1`.
-10. For uptime monitoring, use `/up`.
+10. Add the Laravel scheduler to the `apache` user's crontab: `* * * * * cd /var/www/intranet && php artisan schedule:run >> /dev/null 2>&1`.
+11. Point Nagios at `https://intranet.cranleigh.org/up`, which returns 200 when the app is running.
 
 ### Updating
 
@@ -267,6 +305,16 @@ vendor/bin/phpstan analyse
 ```
 
 Tests use an in-memory SQLite database, so they never touch your local data. Add or update a test with any change in behaviour.
+
+### GitHub Actions
+
+- **Tests** (`.github/workflows/tests.yml`) runs on every push to `main` and every pull request:
+  - it installs the packages and builds the CSS and JS
+  - it checks the code style with Pint and runs Larastan
+  - it runs the tests and fails if coverage drops below 80%
+  - after a passing run on `main`, it updates the coverage badge (stored on the `badges` branch)
+- **Bump version** (`.github/workflows/versionbump.yml`) tags each commit on `main` that passes the tests with the next patch version (`v1.2.3` → `v1.2.4`), and publishes a GitHub release with the commits since the last one. Put `#minor` or `#major` in a commit message for a bigger step, or tag a commit by hand, and it won't add a patch tag on top.
+- **Dependabot** (`.github/dependabot.yml`) opens pull requests each month for new versions of the GitHub Actions, the Composer packages and the npm packages.
 
 ### Where things are
 

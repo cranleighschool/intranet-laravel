@@ -22,8 +22,7 @@ it('signs in a new Cranleigh user as staff', function () {
     expect($user->hasRole('staff'))->toBeTrue()->and($user->google_id)->toBe('123');
 });
 
-it('uses the pupil email pattern for new users', function () {
-    config(['intranet.pupil_email_pattern' => '/^\d{2}[a-z]+@cranleigh\.org$/']);
+it('signs in a new user with a number in their email as a pupil', function () {
     fakeGoogleUser('24smithj@cranleigh.org');
 
     $this->get(route('auth.google.callback'));

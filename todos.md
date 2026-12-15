@@ -63,9 +63,10 @@ Locally you usually won't need Google at all: when `APP_ENV=local`, the login pa
 ```dotenv
 GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
-GOOGLE_REDIRECT_URI="${APP_URL}/auth/google/callback"
 INTRANET_GOOGLE_DOMAIN=cranleigh.org
 ```
+
+The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL` must be exactly the address registered in 1c (e.g. `https://intranet.cranleigh.org`).
 
 - [ ] On the server, run `php artisan config:cache` after editing `.env`.
 
@@ -77,7 +78,7 @@ INTRANET_GOOGLE_DOMAIN=cranleigh.org
 - [ ] Visit `/admin`.
 - [ ] Try a personal Gmail account. It should be refused with "Please sign in with your Cranleigh Google account."
 - [ ] Troubleshooting:
-  - `redirect_uri_mismatch`: the URI in Google must match `GOOGLE_REDIRECT_URI` exactly, including `https` and no trailing slash.
+  - `redirect_uri_mismatch`: the URI in Google must be exactly `APP_URL` + `/auth/google/callback`, including `https` and no trailing slash.
   - `admin_policy_enforced` / "access blocked": in the **Workspace Admin console → Security → API controls → App access control**, mark the new client as **Trusted**. This only happens if the school blocks unconfigured third-party apps.
   - Behind a proxy or load balancer and the callback goes to `http://`: set the trusted proxies in `bootstrap/app.php` (`$middleware->trustProxies(at: '*')`).
 
@@ -85,8 +86,7 @@ INTRANET_GOOGLE_DOMAIN=cranleigh.org
 
 ## 2. Decisions
 
-- [ ] **Decision — pupil accounts:** what do pupil email addresses look like? Everyone currently signs in as *Staff* unless they match `INTRANET_PUPIL_EMAIL_PATTERN` (a regex in `.env`, e.g. `/^\d{2}[a-z]+@cranleigh\.org$/`). This matters from Stage 2, when staff get extra features.
-  - Alternative: look the person up in the Pastoral Module or iSAMS on sign-in, as the Diploma app does.
+- [x] **Decision — pupil accounts:** anyone whose email address has a number in it is made a *Pupil* on first sign-in; everyone else is *Staff*. The few staff with a number in their address are changed to Staff by hand under **Admin → Users & roles** after they first sign in.
 - [ ] **Decision — first admins:** who is Super Admin, who is Prep admin, who is Senior admin? Add them under **Admin → Users & roles → Add someone before they sign in**. They're matched by email when they first sign in.
 - [ ] **Decision — the rest of the WordPress site.** The old intranet has more than the four tile pages, and these URLs will break when the domain moves:
   - Policies (`cranleigh-policies` plugin, `/policies/...`, policy types)
@@ -123,11 +123,13 @@ INTRANET_GOOGLE_DOMAIN=cranleigh.org
 ## 4. Getting it live
 
 ### Code and hosting
-- [ ] `git init`, create `cranleighschool/intranet-laravel` on GitHub, and push. Check that `.env` isn't committed.
+- [x] `git init`, create `cranleighschool/intranet-laravel` on GitHub, and push. Check that `.env` isn't committed.
 - [ ] House style: commit the built CSS and JS so the server needs no Node. Remove `/public/build` from `.gitignore`, then run `npm run build` before each commit that changes the front end.
-- [ ] Copy `deploy.sh` from `day-plus-booker` and change the domain and paths. Set up the Plesk Git webhook and "additional deployment actions" the same way.
-- [ ] Plesk: create the site, using a staging name first (e.g. `intranet-new.cranleigh.org`), with PHP 8.5 and an HTTPS certificate.
-- [ ] Database: create a MariaDB/MySQL database and user (SQLite is only for local), and set the `DB_*` values in `.env`.
+- [ ] Write a deploy script for `csweb03` that runs the "Updating" steps in the README (`git pull`, `composer install`, `npm ci && npm run build`, `migrate --force`, `optimize`).
+  - Decide how it's triggered: GitHub's own runners can't reach `csweb03`, so either a self-hosted runner on the server or a script on the server that checks for new releases.
+  - Have it record a GitHub deployment to the `production` environment, so the README's deployment badge shows its status. Until then the badge says "no status".
+- [ ] `csweb03` (RHEL): install PHP 8.5 and PHP-FPM, Composer and Node, then set up the site as in the README's "First deploy", using a staging name first (e.g. `intranet-new.cranleigh.org`) and the `*.cranleigh.org` wildcard certificate.
+- [ ] Database: create a MariaDB database and user (SQLite is only for local), and set the `DB_*` values in `.env`.
 
 ### First deploy
 - [ ] Copy `.env.example` to `.env` and set:
@@ -135,7 +137,6 @@ INTRANET_GOOGLE_DOMAIN=cranleigh.org
   - `APP_URL`
   - the database details
   - the Google keys (section 1)
-  - `INTRANET_PUPIL_EMAIL_PATTERN`
 - [ ] `php artisan key:generate`
 - [ ] Copy `storage/app/public/icons/wordpress/` from your machine to the same place on the server **before** seeding. The seeder uses those local icons when they're there, and falls back to the WordPress URLs when they're not.
 - [ ] `php artisan migrate --seed`. This creates the roles and permissions and imports the WordPress tiles. Production gets **no** demo users or fake clicks: those only exist in my local database.
@@ -151,10 +152,12 @@ INTRANET_GOOGLE_DOMAIN=cranleigh.org
 ### Cut-over
 - [ ] Test on staging with a few staff from each school, signing in with Google for real.
 - [ ] Settle the "rest of the WordPress site" decision (section 2) and set up any redirects.
-- [ ] Move `intranet.cranleigh.org` to the new site in DNS/Plesk.
+- [ ] Point `intranet.cranleigh.org` at the new site on `csweb03`.
+- [ ] Check Chrome still opens the intranet as its homepage (the group policy uses `intranet.cranleigh.org`, so it shouldn't need changing).
 - [ ] Update the Google client's redirect URI to the production URL, if staging used a different one.
 - [ ] Watch **Admin → Statistics** for the first few days to check clicks are being recorded.
 - [ ] Keep the WordPress site read-only somewhere for a term before deleting it.
+- [ ] Archive the old [cranleighschool/intranet](https://github.com/cranleighschool/intranet) repo on GitHub.
 
 ---
 
