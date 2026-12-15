@@ -5,7 +5,9 @@ use App\Http\Controllers\AudiencePageController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LocalLoginController;
 use App\Http\Controllers\RecordLinkClickController;
+use App\Http\Controllers\SubPageController;
 use App\Livewire\Admin;
+use App\Models\SubPage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -48,4 +50,14 @@ Route::prefix('admin')->middleware(['auth', 'can:access-admin'])->name('admin.')
     Route::livewire('pages/{audience}', Admin\PageOrder::class)->name('pages.order');
     Route::livewire('statistics', Admin\Statistics::class)->name('statistics');
     Route::livewire('users', Admin\Users::class)->middleware('can:manage-users')->name('users');
+    Route::livewire('sub-pages', Admin\SubPages\Index::class)->name('sub-pages.index');
+    Route::livewire('sub-pages/create', Admin\SubPages\Form::class)->name('sub-pages.create');
+    Route::livewire('sub-pages/{subPage}/edit', Admin\SubPages\Form::class)->name('sub-pages.edit');
+    Route::livewire('sub-pages/{subPage}/order', Admin\PageOrder::class)->name('sub-pages.order');
 });
+
+// Sub-pages, at the top level like the WordPress pages they replace (/e-safety-resources).
+// Registered last so they never shadow the routes above.
+Route::get('{subPage:slug}', SubPageController::class)
+    ->where('subPage', '(?!('.implode('|', SubPage::RESERVED_SLUGS).')$)[a-z0-9]+(-[a-z0-9]+)*')
+    ->name('sub-page');

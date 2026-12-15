@@ -2,9 +2,10 @@
 
 namespace App\Services;
 
-use App\Enums\Audience;
+use App\Contracts\TilePage;
 use App\Models\Link;
 use App\Models\LinkClick;
+use App\Models\SubPage;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -35,9 +36,9 @@ class LinkStatistics
      *
      * @return Collection<int, Link>
      */
-    public function popularLinks(?CarbonImmutable $since = null, ?Audience $audience = null, ?int $limit = null): Collection
+    public function popularLinks(?CarbonImmutable $since = null, ?TilePage $page = null, ?int $limit = null): Collection
     {
-        $counts = $this->clicks($since, $audience)
+        $counts = $this->clicks($since, $page)
             ->select('link_id', DB::raw('count(*) as clicks_count'), DB::raw('max(clicked_at) as last_clicked_at'))
             ->groupBy('link_id')
             ->orderByDesc('clicks_count')
@@ -47,7 +48,7 @@ class LinkStatistics
             ->keyBy('link_id');
 
         return Link::query()
-            ->with('placements')
+            ->with('placements.subPage')
             ->whereIn('id', $counts->keys())
             ->get()
             ->each(function (Link $link) use ($counts) {
@@ -58,24 +59,27 @@ class LinkStatistics
             ->values();
     }
 
-    public function totalClicks(?CarbonImmutable $since = null, ?Audience $audience = null): int
+    public function totalClicks(?CarbonImmutable $since = null, ?TilePage $page = null): int
     {
-        return $this->clicks($since, $audience)->count();
+        return $this->clicks($since, $page)->count();
     }
 
     /**
-     * Clicks per page.
+     * Clicks per page (main pages and sub-pages).
      *
-     * @return Collection<string, int> keyed by audience value
+     * @return Collection<string, int> keyed by page key (TilePage::key())
      */
-    public function clicksByAudience(?CarbonImmutable $since = null): Collection
+    public function clicksByPage(?CarbonImmutable $since = null): Collection
     {
         return $this->clicks($since)
-            ->whereNotNull('audience')
-            ->select('audience', DB::raw('count(*) as total'))
-            ->groupBy('audience')
-            ->pluck('total', 'audience')
-            ->map(fn ($total) => (int) $total);
+            ->select('audience', 'sub_page_id', DB::raw('count(*) as total'))
+            ->groupBy('audience', 'sub_page_id')
+            ->toBase()
+            ->get()
+            ->filter(fn (object $row) => $row->audience !== null || $row->sub_page_id !== null)
+            ->mapWithKeys(fn (object $row) => [
+                $row->audience ?? SubPage::KEY_PREFIX.$row->sub_page_id => (int) $row->total,
+            ]);
     }
 
     /**
@@ -83,9 +87,9 @@ class LinkStatistics
      *
      * @return Collection<string, int> keyed by Y-m-d
      */
-    public function dailyClicks(CarbonImmutable $since, ?Audience $audience = null): Collection
+    public function dailyClicks(CarbonImmutable $since, ?TilePage $page = null): Collection
     {
-        $totals = $this->clicks($since, $audience)
+        $totals = $this->clicks($since, $page)
             ->selectRaw('date(clicked_at) as day, count(*) as total')
             ->groupBy('day')
             ->toBase()
@@ -102,10 +106,10 @@ class LinkStatistics
     /**
      * @return Builder<LinkClick>
      */
-    private function clicks(?CarbonImmutable $since = null, ?Audience $audience = null): Builder
+    private function clicks(?CarbonImmutable $since = null, ?TilePage $page = null): Builder
     {
         return LinkClick::query()
             ->when($since, fn (Builder $q) => $q->where('clicked_at', '>=', $since))
-            ->when($audience, fn (Builder $q) => $q->where('audience', $audience->value));
+            ->when($page, fn (Builder $q) => $q->where(fn (Builder $q) => $page->constrain($q)));
     }
 }

@@ -23,7 +23,7 @@
                         </div>
                     </td>
                     <td class="px-5 py-3 hidden lg:table-cell">
-                        <x-audience-badges :audiences="$link->audiences()"/>
+                        <x-page-badges :pages="$link->pages()"/>
                     </td>
                     <td class="px-5 py-3">
                         <div class="flex items-center gap-3">

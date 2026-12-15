@@ -11,7 +11,9 @@ return new class extends Migration
         Schema::create('links', function (Blueprint $table) {
             $table->id();
             $table->string('title');
-            $table->string('url', 2048);
+            // A link goes either to a web address or to one of our sub-pages.
+            $table->string('url', 2048)->nullable();
+            $table->foreignId('opens_sub_page_id')->nullable()->constrained('sub_pages')->nullOnDelete();
             // A path on the public disk, or a full URL (links imported from WordPress).
             $table->string('icon')->nullable();
             $table->string('background_colour', 7)->default('#021E42');

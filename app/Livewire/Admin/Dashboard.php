@@ -4,7 +4,8 @@ namespace App\Livewire\Admin;
 
 use App\Enums\Audience;
 use App\Models\Link;
-use App\Models\LinkAudience;
+use App\Models\Placement;
+use App\Models\SubPage;
 use App\Services\LinkStatistics;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
@@ -24,8 +25,9 @@ class Dashboard extends Component
             'activeLinkCount' => Link::query()->where('is_active', true)->count(),
             'clicksLast7' => $statistics->totalClicks(LinkStatistics::since(7)),
             'clicksLast30' => $statistics->totalClicks($last30),
-            'byAudience' => $statistics->clicksByAudience($last30),
-            'linksPerAudience' => LinkAudience::query()->selectRaw('audience, count(*) as total')->groupBy('audience')->pluck('total', 'audience'),
+            'byPage' => $statistics->clicksByPage($last30),
+            'linksPerAudience' => Placement::query()->whereNotNull('audience')->selectRaw('audience, count(*) as total')->groupBy('audience')->pluck('total', 'audience'),
+            'subPages' => SubPage::query()->withCount('placements')->orderBy('title')->get(),
             'popular' => $statistics->popularLinks($last30, limit: 10),
             'audiences' => Audience::cases(),
         ]);

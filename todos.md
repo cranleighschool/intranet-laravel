@@ -92,9 +92,10 @@ INTRANET_GOOGLE_DOMAIN=cranleigh.org
   - Policies (`cranleigh-policies` plugin, `/policies/...`, policy types)
   - Staff Information Hub (`/senior/staff/staff-information-hub/`)
   - Safeguarding video(s) (`/safeguarding-video/` and `/safeguarding-videos/`, two different URLs)
-  - e-safety resources (`/e-safety-resources/`)
+  - ~~e-safety resources (`/e-safety-resources/`)~~ Now a sub-page here, at the same address, with its 6 links.
   - IT forms (IT access form etc.), the eco pledge, calendar and iSAMS events pages
   - Options: move them here as simple pages, keep WordPress at e.g. `old-intranet.cranleigh.org` and redirect, or retire them. Tiles currently point at the old absolute URLs.
+  - Any of these that are just a page of links can become a **sub-page** (Admin → Sub-pages), at the same address as before.
 - [ ] **Decision — analytics:** the WordPress footer has a Universal Analytics tag (`UA-85165975-1`), which Google switched off in 2023. Drop it (the app has its own click stats now), or add GA4?
 - [ ] **Decision — click data retention:** clicks by signed-in users store the `user_id`, which is personal data.
   - Decide how long to keep it (e.g. anonymise after a year).
@@ -114,6 +115,8 @@ INTRANET_GOOGLE_DOMAIN=cranleigh.org
 - [ ] **"SMT Help Email (test)":** still marked "(test)". Rename it or hide it.
 - [ ] Look for tiles whose titles are too long for the tile (they don't wrap).
 - [ ] Choose background colours. They're all Cranleigh Blue at the moment, as on the old site.
+- [ ] **e-safety resources sub-page:** check its 6 links. Several are old `http://` addresses, and "VLE e-safety information" points at the old Blackboard VLE, so it is probably dead. Replace or hide it.
+- [ ] **Recruitment hub:** create it under **Admin → Sub-pages → New sub-page**, add its links from the sub-page's **Tiles → Add a link**, then add a tile that opens it (a new link, "Clicking the tile opens: A sub-page") to the main page(s) it belongs on.
 
 ---
 

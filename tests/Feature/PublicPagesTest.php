@@ -3,6 +3,7 @@
 use App\Enums\Audience;
 use App\Enums\School;
 use App\Models\Link;
+use App\Models\SubPage;
 
 it('shows the four pages on the home page', function () {
     $this->get('/')
@@ -49,11 +50,74 @@ it('renders the tile background colour and click-tracking hooks', function () {
     $this->get('/senior/pupils')
         ->assertSee('--tile-bg: #7F9C90', false)
         ->assertSee('data-click-url="'.route('links.click', $link).'"', false)
-        ->assertSee('data-audience="senior-pupils"', false);
+        ->assertSee('data-page="senior-pupils"', false);
 });
 
 it('does not show the admin link to guests or staff', function () {
     $this->get('/')->assertDontSee(route('admin.dashboard'));
     $this->actingAs(staff())->get('/')->assertDontSee(route('admin.dashboard'));
     $this->actingAs(schoolAdmin(School::Prep))->get('/')->assertSee(route('admin.dashboard'));
+});
+
+it('shows a sub-page at its own address, with the tile that opens it', function () {
+    $subPage = SubPage::factory()->create(['title' => 'e-safety resources', 'slug' => 'e-safety-resources']);
+    Link::factory()->on($subPage)->create(['title' => 'ThinkUKnow']);
+    Link::factory()->opening($subPage)->on(Audience::SeniorPupils)->create(['title' => 'e-safety']);
+
+    $this->get('/senior/pupils')->assertSee('href="'.url('/e-safety-resources?from=senior-pupils').'"', false);
+
+    $this->get('/e-safety-resources')
+        ->assertOk()
+        ->assertSee('e-safety resources | Cranleigh Intranet', false)
+        ->assertSee('ThinkUKnow')
+        ->assertSee('data-page="'.$subPage->key().'"', false);
+});
+
+it('hides a hidden sub-page and the tiles that open it', function () {
+    $subPage = SubPage::factory()->hidden()->create(['slug' => 'recruitment']);
+    Link::factory()->opening($subPage)->on(Audience::SeniorStaff)->create(['title' => 'Recruitment hub']);
+
+    $this->get('/recruitment')->assertNotFound();
+    $this->get('/senior/staff')->assertDontSee('Recruitment hub');
+});
+
+it('does not let a sub-page shadow the app\'s own addresses', function () {
+    $this->get('/no-such-page')->assertNotFound();
+    $this->get('/login')->assertOk();
+});
+
+it('shows breadcrumbs back to the page the sub-page was opened from', function () {
+    $subPage = SubPage::factory()->forSchool(null)->create(['title' => 'Recruitment hub', 'slug' => 'recruitment']);
+    Link::factory()->opening($subPage)->on(Audience::SeniorStaff, Audience::PrepStaff)->create();
+
+    $crumb = fn (string $path, string $label) => '<li><a href="'.url($path).'" class="hover:underline">'.$label.'</a></li>';
+
+    // From the Prep Staff tile, the trail leads back to Prep Staff.
+    $this->get('/recruitment?from=prep-staff')
+        ->assertSeeInOrder(['Breadcrumb', 'Home', 'Prep Staff', 'Recruitment hub'])
+        ->assertSee($crumb('/prep/staff', 'Prep Staff'), false)
+        ->assertDontSee($crumb('/senior/staff', 'Senior Staff'), false);
+
+    $this->get('/recruitment?from=senior-staff')->assertSee($crumb('/senior/staff', 'Senior Staff'), false);
+
+    // Without a (valid) source page, it uses the first main page that has a tile opening it.
+    $this->get('/recruitment')->assertSeeInOrder(['Breadcrumb', 'Home', 'Prep Staff', 'Recruitment hub']);
+    $this->get('/recruitment?from=senior-pupils')->assertSeeInOrder(['Breadcrumb', 'Home', 'Prep Staff', 'Recruitment hub']);
+
+    // The main pages have no breadcrumbs, as on the old site.
+    $this->get('/prep/staff')->assertDontSee('Breadcrumb');
+});
+
+it('builds the trail through nested sub-pages', function () {
+    $hub = SubPage::factory()->create(['title' => 'Recruitment hub']);
+    $vacancies = SubPage::factory()->create(['title' => 'Vacancies', 'slug' => 'vacancies']);
+    Link::factory()->opening($hub)->on(Audience::SeniorStaff)->create();
+    Link::factory()->opening($vacancies)->on($hub)->create();
+
+    expect(array_map(fn ($page) => $page->label(), $vacancies->trail()))->toBe(['Senior Staff', 'Recruitment hub']);
+
+    // Two sub-pages that open each other don't loop forever.
+    Link::factory()->opening($hub)->on($vacancies)->create();
+
+    expect(array_map(fn ($page) => $page->label(), $vacancies->trail()))->toBe(['Senior Staff', 'Recruitment hub']);
 });

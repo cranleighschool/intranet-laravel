@@ -10,10 +10,10 @@
     <div class="flex flex-wrap gap-3 rounded-lg bg-white p-4 shadow-sm">
         <input type="search" wire:model.live.debounce.300ms="search" placeholder="Search title or URL…" aria-label="Search links"
                class="min-w-60 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm">
-        <select wire:model.live="audience" aria-label="Filter by page" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
+        <select wire:model.live="onPage" aria-label="Filter by page" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
             <option value="">All pages</option>
-            @foreach ($audiences as $option)
-                <option value="{{ $option->value }}">{{ $option->label() }}</option>
+            @foreach ($pages as $option)
+                <option value="{{ $option->key() }}">{{ $option->label() }}{{ $option instanceof \App\Models\SubPage ? ' (sub-page)' : '' }}</option>
             @endforeach
             <option value="none">Not on any page</option>
         </select>
@@ -45,11 +45,15 @@
                                 </span>
                                 <div class="min-w-0">
                                     <p class="font-medium">{{ $link->title }}</p>
-                                    <p class="max-w-xs truncate text-xs text-slate-500" title="{{ $link->url }}">{{ $link->url }}</p>
+                                    @if ($link->opensSubPage)
+                                        <p class="text-xs text-slate-500">Opens sub-page: {{ $link->opensSubPage->title }}</p>
+                                    @else
+                                        <p class="max-w-xs truncate text-xs text-slate-500" title="{{ $link->url }}">{{ $link->url }}</p>
+                                    @endif
                                 </div>
                             </div>
                         </td>
-                        <td class="px-4 py-3"><x-audience-badges :audiences="$link->audiences()"/></td>
+                        <td class="px-4 py-3"><x-page-badges :pages="$link->pages()"/></td>
                         <td class="px-4 py-3 text-right tabular-nums">{{ number_format($link->recent_clicks_count) }} <span class="text-slate-400">/ {{ number_format($link->clicks_count) }}</span></td>
                         <td class="px-4 py-3">
                             @can('update', $link)

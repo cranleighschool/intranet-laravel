@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\TilePage;
 use App\Enums\Audience;
 use App\Enums\Role;
 use App\Enums\School;
@@ -74,6 +75,14 @@ class User extends Authenticatable
     public function managesAudience(Audience $audience): bool
     {
         return $this->managesSchool($audience->school());
+    }
+
+    /**
+     * A page belongs to one school, or (for a shared sub-page) to both; managing either is enough.
+     */
+    public function managesPage(TilePage $page): bool
+    {
+        return collect($page->schools())->contains(fn (School $school) => $this->managesSchool($school));
     }
 
     /**

@@ -10,10 +10,10 @@
                     <option value="{{ $value }}">{{ $label }}</option>
                 @endforeach
             </select>
-            <select wire:model.live="audience" aria-label="Page" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+            <select wire:model.live="pageKey" aria-label="Page" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
                 <option value="">All pages</option>
-                @foreach ($audiences as $option)
-                    <option value="{{ $option->value }}">{{ $option->label() }}</option>
+                @foreach ($pages as $option)
+                    <option value="{{ $option->key() }}">{{ $option->label() }}{{ $option instanceof \App\Models\SubPage ? ' (sub-page)' : '' }}</option>
                 @endforeach
             </select>
         </div>
@@ -25,10 +25,10 @@
             <p class="mt-1 text-3xl font-semibold">{{ number_format($total) }}</p>
         </div>
         @foreach ($audiences as $option)
-            <button type="button" wire:click="$set('audience', '{{ $audience === $option->value ? '' : $option->value }}')"
-                    @class(['cursor-pointer rounded-lg bg-white p-5 text-left shadow-sm transition hover:ring-2 hover:ring-cranleigh-gold', 'ring-2 ring-cranleigh-gold' => $audience === $option->value])>
+            <button type="button" wire:click="$set('pageKey', '{{ $pageKey === $option->key() ? '' : $option->key() }}')"
+                    @class(['cursor-pointer rounded-lg bg-white p-5 text-left shadow-sm transition hover:ring-2 hover:ring-cranleigh-gold', 'ring-2 ring-cranleigh-gold' => $pageKey === $option->key()])>
                 <p class="text-xs uppercase tracking-wider text-slate-500">{{ $option->label() }}</p>
-                <p class="mt-1 text-2xl font-semibold text-cranleigh">{{ number_format($byAudience[$option->value] ?? 0) }}</p>
+                <p class="mt-1 text-2xl font-semibold text-cranleigh">{{ number_format($byPage[$option->key()] ?? 0) }}</p>
             </button>
         @endforeach
     </div>

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['link_id', 'audience', 'user_id', 'clicked_at'])]
+#[Fillable(['link_id', 'audience', 'sub_page_id', 'user_id', 'clicked_at'])]
 class LinkClick extends Model
 {
     /** @use HasFactory<LinkClickFactory> */
@@ -31,6 +31,14 @@ class LinkClick extends Model
     public function link(): BelongsTo
     {
         return $this->belongsTo(Link::class);
+    }
+
+    /**
+     * @return BelongsTo<SubPage, $this>
+     */
+    public function subPage(): BelongsTo
+    {
+        return $this->belongsTo(SubPage::class);
     }
 
     /**

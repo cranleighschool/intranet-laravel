@@ -16,6 +16,7 @@
     $navItems = [
         ['Dashboard', 'admin.dashboard', [], 'admin.dashboard'],
         ['Links', 'admin.links.index', [], 'admin.links.*'],
+        ['Sub-pages', 'admin.sub-pages.index', [], 'admin.sub-pages.*'],
         ['Statistics', 'admin.statistics', [], 'admin.statistics'],
     ];
 @endphp

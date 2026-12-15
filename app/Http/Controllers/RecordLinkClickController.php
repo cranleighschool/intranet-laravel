@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\Audience;
 use App\Models\Link;
+use App\Support\TilePages;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
 
 /**
  * Receives the beacon sent when someone clicks a tile (resources/js/app.js).
@@ -23,11 +22,17 @@ class RecordLinkClickController extends Controller
         abort_if($site !== null && $site !== 'same-origin', 403);
 
         $validated = $request->validate([
-            'audience' => ['nullable', Rule::enum(Audience::class)],
+            'page' => ['nullable', 'string', 'max:64', function (string $attribute, string $value, \Closure $fail) {
+                if (! TilePages::find($value)) {
+                    $fail('Unknown page.');
+                }
+            }],
         ]);
 
+        $page = TilePages::find($validated['page'] ?? null);
+
         $link->clicks()->create([
-            'audience' => $validated['audience'] ?? null,
+            ...($page?->columns() ?? []),
             'user_id' => $request->user()?->id,
             'clicked_at' => now(),
         ]);

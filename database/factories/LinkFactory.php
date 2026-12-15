@@ -2,8 +2,9 @@
 
 namespace Database\Factories;
 
-use App\Enums\Audience;
+use App\Contracts\TilePage;
 use App\Models\Link;
+use App\Models\SubPage;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -30,8 +31,16 @@ class LinkFactory extends Factory
     /**
      * Tag the link onto pages (appended to the end of each).
      */
-    public function on(Audience ...$audiences): static
+    public function on(TilePage ...$pages): static
     {
-        return $this->afterCreating(fn (Link $link) => $link->syncAudiences($audiences));
+        return $this->afterCreating(fn (Link $link) => $link->syncPages($pages));
+    }
+
+    /**
+     * A tile that opens a sub-page rather than a web address.
+     */
+    public function opening(SubPage $subPage): static
+    {
+        return $this->state(['url' => null, 'opens_sub_page_id' => $subPage->id]);
     }
 }

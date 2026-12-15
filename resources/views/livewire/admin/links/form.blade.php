@@ -14,12 +14,35 @@
                 @error('title') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
             </div>
 
-            <div>
-                <label for="url" class="block text-sm font-semibold">Link (URL)</label>
-                <input id="url" type="url" wire:model="url" required placeholder="https://"
-                       class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm">
-                @error('url') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
-            </div>
+            <fieldset>
+                <legend class="text-sm font-semibold">Clicking the tile opens</legend>
+                <div class="mt-2 flex flex-wrap gap-4 text-sm">
+                    <label class="flex items-center gap-2"><input type="radio" wire:model.live="opens" value="url"> A web address</label>
+                    <label class="flex items-center gap-2"><input type="radio" wire:model.live="opens" value="sub-page"> A sub-page of the intranet</label>
+                </div>
+
+                @if ($opens === 'sub-page')
+                    <select id="opens_sub_page_id" wire:model="opens_sub_page_id" aria-label="Sub-page"
+                            class="mt-3 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+                        <option value="">Choose a sub-page…</option>
+                        @foreach ($subPages as $subPage)
+                            <option value="{{ $subPage->id }}">{{ $subPage->title }} (/{{ $subPage->slug }}){{ $subPage->is_active ? '' : ' (hidden)' }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 text-xs text-slate-500">
+                        @if ($subPages->isEmpty())
+                            There are no sub-pages yet. <a href="{{ route('admin.sub-pages.create') }}" wire:navigate class="text-cranleigh-clay hover:underline">Create one first</a>.
+                        @else
+                            The tile is hidden while its sub-page is hidden.
+                        @endif
+                    </p>
+                    @error('opens_sub_page_id') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
+                @else
+                    <input id="url" type="url" wire:model="url" placeholder="https://" aria-label="Web address"
+                           class="mt-3 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm">
+                    @error('url') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
+                @endif
+            </fieldset>
 
             <div>
                 <span class="block text-sm font-semibold">Icon / image</span>
@@ -56,17 +79,20 @@
             <fieldset>
                 <legend class="text-sm font-semibold">Pages (tags)</legend>
                 <p class="text-xs text-slate-500">The link appears on every page ticked here, and is added to the end of any new page.</p>
-                <div class="mt-2 grid gap-2 sm:grid-cols-2">
-                    @foreach ($allAudiences as $option)
-                        @php($canManage = auth()->user()->managesAudience($option))
-                        <label @class(['flex items-center gap-2 rounded-md border px-3 py-2 text-sm', 'border-slate-200' => $canManage, 'border-dashed border-slate-200 text-slate-400' => ! $canManage])>
-                            <input type="checkbox" value="{{ $option->value }}" wire:model.live="audiences" @disabled(! $canManage)>
-                            {{ $option->label() }}
-                            @unless ($canManage)<span class="ml-auto text-xs">({{ $option->school()->label() }} admins only)</span>@endunless
-                        </label>
-                    @endforeach
-                </div>
-                @error('audiences.*') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
+                @foreach ($allPages->groupBy(fn ($page) => $page instanceof \App\Models\SubPage ? 'Sub-pages' : 'Main pages') as $group => $options)
+                    @if ($group === 'Sub-pages')<p class="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-500">Sub-pages</p>@endif
+                    <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                        @foreach ($options as $option)
+                            @php($canManage = auth()->user()->managesPage($option))
+                            <label wire:key="page-{{ $option->key() }}" @class(['flex items-center gap-2 rounded-md border px-3 py-2 text-sm', 'border-slate-200' => $canManage, 'border-dashed border-slate-200 text-slate-400' => ! $canManage])>
+                                <input type="checkbox" value="{{ $option->key() }}" wire:model.live="pages" @disabled(! $canManage)>
+                                {{ $option->label() }}
+                                @unless ($canManage)<span class="ml-auto text-xs">({{ collect($option->schools())->map->label()->join(' & ') }} admins only)</span>@endunless
+                            </label>
+                        @endforeach
+                    </div>
+                @endforeach
+                @error('pages.*') <p class="mt-1 text-sm text-red-700">{{ $message }}</p> @enderror
             </fieldset>
 
             <label class="flex items-center gap-2 text-sm">

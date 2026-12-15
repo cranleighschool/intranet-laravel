@@ -1,13 +1,13 @@
-<x-layouts::intranet :title="$audience->label()">
-    <x-tile-grid :title="$audience->label()">
+<x-layouts::intranet :title="$page->label()">
+    <x-tile-grid :title="$page->label()" :trail="$trail ?? null">
         @forelse ($links as $link)
             <x-tile
-                :href="$link->url"
+                :href="$link->hrefOn($page)"
                 :title="$link->title"
                 :icon="$link->icon_url"
                 :background="$link->background_colour"
                 :data-click-url="route('links.click', $link)"
-                :data-audience="$audience->value"
+                :data-page="$page->key()"
             />
         @empty
             <p class="text-slate-500">Nothing found.</p>

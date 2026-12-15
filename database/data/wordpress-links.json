@@ -1,5 +1,5 @@
 {
-    "_comment": "Tiles copied from https://intranet.cranleigh.org on 2026-12-15, in page order. Icons are paths under wp-content/uploads/. Links with the same URL on several pages are merged into one link with several tags.",
+    "_comment": "Tiles copied from https://intranet.cranleigh.org on 2026-12-15, in page order. Icons are paths under wp-content/uploads/. Links with the same URL on several pages are merged into one link with several tags. Sub-pages replace the WordPress pages of the same address: a main-page tile pointing at that address opens the sub-page instead.",
     "senior-staff": [
         ["Google Mail", "https://mail.google.com", "2025/07/gmail-1.png"],
         ["iSAMS", "https://isams.cranleigh.org/auth/account/externallogin?provider=https%3A%2F%2Fsso-d5b6ab53.sso.duosecurity.com%2Fsaml2%2Fsp%2FDIN055NE8J4QQXFGH3HT%2Fmetadata&returnUrl=%252fauth%252fconnect%252fauthorize%252fcallback%253fclient_id%253diSAMS%2526redirect_uri%253dhttps%253a%252f%252fisams.cranleigh.org%252fmain%252fframework%2526response_type%253dcode%2Bid_token%2Btoken%2526scope%253dopenid%2Bisamsidentity%2Brestapi%2Bauthapi%2Boffline_access%2BiSAMS.Auth.Client.Create%2BiSAMS.Auth.Client.Delete%2526state%253dOpenIdConnect.AuthenticationProperties%253dIhusTk9SLLeOMVA35poHg4Y9SYPuQF3A2IXOpgiNajw4Q4ZAMA2eHyhWnrA6L0zNXWIzryk9zeOJNnB6fGWI3iMLH3-4sWKn9Kjo2meWP-kXOQ10YiwTfaZWzSGlTpAQDun5Y0Bt6Zv9MJr8enprb3cRXrqpG_srLJk1m5onYKGzqDGVPBzXpIx560OF_r5dcofe1mE8J1GwgG9mfY03Wsm-JAbdM1QeyTmZQCybgBjB5306%2526response_mode%253dform_post%2526nonce%253d638264109756596589.YjlhOWYxNGUtMDg5My00NGQ3LWJjNmItZDk0NDNhODkzMmExMTUzOTExZWYtOGUxZS00MWI5LTlkMTMtMzQ5OWNhM2MyNzNj%2526x-client-SKU%253dID_NET472%2526x-client-ver%253d6.23.1.0&identityprovidertype=Saml2", "2013/11/icon-info.png"],
@@ -117,5 +117,21 @@
         ["Foundation Diploma Skills", "https://docs.google.com/forms/d/e/1FAIpQLSck4VJdiyWmqSNikdRPdg5UeZxEe5pzAxsQUvUBnLqRFHCaSg/viewform?usp=header", "2026/01/diploma-128-e1767630876822.png"],
         ["Century Tech", "https://app.century.tech/", "2026/09/century-tech-limited-logo-vector-470x262-1-290x145.png"],
         ["Code Classroom", "https://classroom.raspberrypi.org/en-US/school/25-02-67", "2026/11/Raspberry-Pi-Logo-removebg-preview-290x145.png"]
+    ],
+    "sub-pages": [
+        {
+            "title": "e-safety resources",
+            "slug": "e-safety-resources",
+            "school": "senior",
+            "replaces": "http://intranet.cranleigh.org/e-safety-resources/",
+            "tiles": [
+                ["BBC Webwise", "http://www.bbc.co.uk/webwise/0/24955662", "2013/11/icon-website.png"],
+                ["ChildLine", "http://www.childline.org.uk/Explore/OnlineSafety/Pages/staying-safe-online.aspx", "2013/11/icon-website.png"],
+                ["ThinkUKnow", "https://www.thinkuknow.co.uk/", "2013/11/icon-website.png"],
+                ["Report Abuse (CEOP)", "http://www.ceop.police.uk/safety-centre/", "2013/11/icon-website.png"],
+                ["Safer Internet Centre", "http://www.saferinternet.org.uk/advice-and-resources/young-people", "2013/11/icon-website.png"],
+                ["VLE e-safety information", "https://vle.cranleigh.org/webapps/portal/frameset.jsp?url=%2Fwebapps%2Fblackboard%2Fexecute%2Flauncher%3Ftype%3DCourse%26id%3D_8426_1%26url%3D", "2013/11/icon-website.png"]
+            ]
+        }
     ]
 }

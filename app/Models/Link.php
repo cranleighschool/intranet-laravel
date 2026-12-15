@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\TilePage;
 use App\Enums\Audience;
 use App\Enums\School;
 use Database\Factories\LinkFactory;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +25,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int|null $clicks_count Set by withCount() or LinkStatistics
  * @property string|null $last_clicked_at Set by LinkStatistics
  */
-#[Fillable(['title', 'url', 'icon', 'background_colour', 'is_active'])]
+#[Fillable(['title', 'url', 'opens_sub_page_id', 'icon', 'background_colour', 'is_active'])]
 class Link extends Model
 {
     /** @use HasFactory<LinkFactory> */
@@ -52,11 +54,11 @@ class Link extends Model
     }
 
     /**
-     * @return HasMany<LinkAudience, $this>
+     * @return HasMany<Placement, $this>
      */
     public function placements(): HasMany
     {
-        return $this->hasMany(LinkAudience::class);
+        return $this->hasMany(Placement::class);
     }
 
     /**
@@ -68,18 +70,58 @@ class Link extends Model
     }
 
     /**
-     * Active links on one page, in that page's order.
+     * The sub-page this tile opens, instead of a web address.
+     *
+     * @return BelongsTo<SubPage, $this>
+     */
+    public function opensSubPage(): BelongsTo
+    {
+        return $this->belongsTo(SubPage::class, 'opens_sub_page_id');
+    }
+
+    /**
+     * Active links on one page, in that page's order. Tiles that open a hidden sub-page are left out.
      *
      * @param  Builder<self>  $query
      */
-    protected function scopeOnPage(Builder $query, Audience $audience): void
+    protected function scopeOnPage(Builder $query, TilePage $page): void
     {
-        $query->where('is_active', true)
-            ->join('link_audience', 'link_audience.link_id', '=', 'links.id')
-            ->where('link_audience.audience', $audience->value)
-            ->orderBy('link_audience.position')
+        $query->where('links.is_active', true)
+            ->join('placements', 'placements.link_id', '=', 'links.id')
+            ->where(fn (Builder $query) => $page->constrain($query))
+            ->where(fn (Builder $query) => $query
+                ->whereNull('links.opens_sub_page_id')
+                ->orWhereHas('opensSubPage', fn (Builder $query) => $query->where('is_active', true)))
+            ->with('opensSubPage')
+            ->orderBy('placements.position')
             ->orderBy('links.title')
             ->select('links.*');
+    }
+
+    /**
+     * Where the tile goes when shown on $page. A tile that opens a sub-page passes the page it is on,
+     * so the sub-page's breadcrumbs lead back to where the visitor came from.
+     */
+    public function hrefOn(TilePage $page): string
+    {
+        return $this->opensSubPage
+            ? route('sub-page', ['subPage' => $this->opensSubPage, 'from' => $page->key()])
+            : (string) $this->url;
+    }
+
+    /**
+     * The pages the link is on: main pages first, then sub-pages by title.
+     *
+     * @return Collection<int, TilePage>
+     */
+    public function pages(): Collection
+    {
+        $this->loadMissing('placements.subPage');
+
+        /** @var Collection<int, TilePage> $pages */
+        $pages = $this->audiences();
+
+        return $pages->concat($this->subPages());
     }
 
     /**
@@ -87,7 +129,18 @@ class Link extends Model
      */
     public function audiences(): Collection
     {
-        return $this->placements->pluck('audience')->sortBy(fn (Audience $a) => array_search($a, Audience::cases()))->values();
+        return $this->placements->pluck('audience')->filter()
+            ->sortBy(fn (Audience $a) => array_search($a, Audience::cases()))->values();
+    }
+
+    /**
+     * @return Collection<int, SubPage>
+     */
+    public function subPages(): Collection
+    {
+        $this->loadMissing('placements.subPage');
+
+        return $this->placements->pluck('subPage')->filter()->sortBy('title')->values();
     }
 
     /**
@@ -95,28 +148,28 @@ class Link extends Model
      */
     public function schools(): Collection
     {
-        return $this->audiences()->map(fn (Audience $audience) => $audience->school())->unique()->values();
+        return $this->pages()->flatMap(fn (TilePage $page) => $page->schools())->unique()->values();
     }
 
     /**
-     * Replace the link's tags. New tags go to the end of their page; kept tags keep their position.
+     * Replace the pages the link is on. New pages get the link at the end; kept pages keep its position.
      *
-     * @param  iterable<Audience>  $audiences
+     * @param  iterable<TilePage>  $pages
      */
-    public function syncAudiences(iterable $audiences): void
+    public function syncPages(iterable $pages): void
     {
-        $wanted = collect($audiences)->map(fn (Audience $a) => $a->value)->unique();
+        $wanted = collect($pages)->keyBy(fn (TilePage $page) => $page->key());
 
         DB::transaction(function () use ($wanted) {
-            $this->placements()->whereNotIn('audience', $wanted)->delete();
+            $existing = $this->placements()->with('subPage')->get()->toBase()
+                ->keyBy(fn (Placement $placement) => $placement->page()->key());
 
-            $existing = $this->placements()->pluck('audience')->map(fn (Audience $a) => $a->value);
+            $this->placements()->whereKey($existing->except($wanted->keys()->all())->pluck('id')->all())->delete();
 
-            foreach ($wanted->diff($existing) as $audience) {
-                $this->placements()->create([
-                    'audience' => $audience,
-                    'position' => (int) LinkAudience::query()->where('audience', $audience)->max('position') + 1,
-                ]);
+            foreach ($wanted->except($existing->keys()->all()) as $page) {
+                $lastPosition = Placement::query()->where(fn (Builder $query) => $page->constrain($query))->max('position');
+
+                $this->placements()->create([...$page->columns(), 'position' => (int) $lastPosition + 1]);
             }
         });
 

@@ -2,11 +2,14 @@
 
 namespace App\Enums;
 
+use App\Contracts\TilePage;
+use Illuminate\Contracts\Database\Query\Builder;
+
 /**
  * The four intranet pages. A link is tagged with one or more audiences, and
  * appears on each of those pages.
  */
-enum Audience: string
+enum Audience: string implements TilePage
 {
     case SeniorStaff = 'senior-staff';
     case SeniorPupils = 'senior-pupils';
@@ -21,6 +24,26 @@ enum Audience: string
             self::PrepStaff => 'Prep Staff',
             self::PrepPupils => 'Prep Pupils',
         };
+    }
+
+    public function key(): string
+    {
+        return $this->value;
+    }
+
+    public function schools(): array
+    {
+        return [$this->school()];
+    }
+
+    public function constrain(Builder $query): void
+    {
+        $query->where('audience', $this->value);
+    }
+
+    public function columns(): array
+    {
+        return ['audience' => $this->value, 'sub_page_id' => null];
     }
 
     public function school(): School

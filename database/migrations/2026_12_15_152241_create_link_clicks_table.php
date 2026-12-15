@@ -14,7 +14,9 @@ return new class extends Migration
         Schema::create('link_clicks', function (Blueprint $table) {
             $table->id();
             $table->foreignId('link_id')->constrained()->cascadeOnDelete();
+            // The page the tile was clicked on: one of the four main pages, or a sub-page.
             $table->string('audience', 32)->nullable();
+            $table->foreignId('sub_page_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->timestamp('clicked_at')->useCurrent();
 

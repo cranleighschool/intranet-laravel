@@ -11,7 +11,7 @@ function recordClick(event) {
     }
 
     const body = new FormData();
-    body.append('audience', tile.dataset.audience ?? '');
+    body.append('page', tile.dataset.page ?? '');
 
     navigator.sendBeacon(tile.dataset.clickUrl, body);
 }

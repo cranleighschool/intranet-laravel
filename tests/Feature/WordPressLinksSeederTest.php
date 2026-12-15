@@ -1,7 +1,8 @@
 <?php
 
 use App\Models\Link;
-use App\Models\LinkAudience;
+use App\Models\Placement;
+use App\Models\SubPage;
 use Database\Seeders\WordPressLinksSeeder;
 use Illuminate\Support\Facades\Storage;
 
@@ -21,6 +22,20 @@ it('imports every tile once per page and merges shared links', function () {
     $this->seed(WordPressLinksSeeder::class);
     $this->seed(WordPressLinksSeeder::class); // safe to run twice
 
-    expect(Link::count())->toBe(80)
-        ->and(LinkAudience::count())->toBe(110);
+    expect(Link::count())->toBe(86)
+        ->and(Placement::count())->toBe(116)
+        ->and(SubPage::count())->toBe(1);
+});
+
+it('turns the tile for an old WordPress page into a tile that opens its sub-page', function () {
+    Storage::fake('public');
+
+    $this->seed(WordPressLinksSeeder::class);
+
+    $subPage = SubPage::where('slug', 'e-safety-resources')->sole();
+    $tile = Link::where('title', 'e-safety resources')->sole();
+
+    expect($tile->opens_sub_page_id)->toBe($subPage->id)
+        ->and($tile->url)->toBeNull()
+        ->and(Link::query()->onPage($subPage)->pluck('title')->first())->toBe('BBC Webwise');
 });

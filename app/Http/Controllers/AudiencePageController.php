@@ -12,8 +12,8 @@ class AudiencePageController extends Controller
     {
         $audience = Audience::fromPath($school, $group);
 
-        return view('pages.audience', [
-            'audience' => $audience,
+        return view('pages.tiles', [
+            'page' => $audience,
             'links' => Link::query()->onPage($audience)->get(),
         ]);
     }
