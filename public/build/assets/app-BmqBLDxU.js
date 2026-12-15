@@ -1,0 +1,1 @@
+function e(e){let t=e.target.closest(`[data-click-url]`);if(!t||e.type===`auxclick`&&e.button!==1)return;let n=new FormData;n.append(`page`,t.dataset.page??``),navigator.sendBeacon(t.dataset.clickUrl,n)}document.addEventListener(`click`,e),document.addEventListener(`auxclick`,e);

@@ -2,7 +2,7 @@
 @config '../../tailwind.config.js';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
+/* Not storage/framework/views: compiled views differ between machines, so the committed build wouldn't be reproducible. */
 
 /* Fonts come from the Cranleigh Adobe Fonts kit (see layouts). */
 @theme {

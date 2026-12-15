@@ -31,6 +31,17 @@ jobs:
       - run: cp .env.example .env && php artisan key:generate
       - run: npm ci
       - run: npm run build
+
+      # public/build is committed so the server needs no Node (the pre-commit hook in .githooks rebuilds it).
+      # Dependabot can't rebuild it, so its npm pull requests are let through: rebuild after merging those.
+      - name: Check the committed build is up to date
+        if: github.actor != 'dependabot[bot]'
+        run: |
+          if [ -n "$(git status --porcelain -- public/build)" ]; then
+            git status --short -- public/build
+            echo "::error::public/build is out of date. Run npm run build and commit the result."
+            exit 1
+          fi
       - run: vendor/bin/pint --test
       - run: vendor/bin/phpstan analyse --memory-limit=1G
       - run: vendor/bin/pest --coverage --min=80 --coverage-clover=coverage.xml

@@ -1,0 +1,24 @@
+#!/bin/sh
+#
+# Rebuilds the CSS and JS and stages public/build, so the committed build always matches the code and the
+# server needs no Node. `npm install` turns this hook on (the "prepare" script sets core.hooksPath).
+# Skip it once with `git commit --no-verify`.
+
+# Tailwind finds class names anywhere in the project, so most changes can affect the CSS. Only skip the
+# build when every staged file is one that can't.
+if ! git diff --cached --name-only | grep -qvE '^(public/build/|tests/|\.github/|\.githooks/|database/)|\.md$'; then
+    exit 0
+fi
+
+if ! command -v npm > /dev/null 2>&1; then
+    echo "pre-commit: npm isn't installed, so public/build wasn't rebuilt." >&2
+    exit 0
+fi
+
+echo "pre-commit: building the CSS and JS…"
+if ! npm run build --silent > /dev/null; then
+    echo "pre-commit: npm run build failed. Fix it, or commit with --no-verify." >&2
+    exit 1
+fi
+
+git add --all public/build
