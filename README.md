@@ -225,12 +225,13 @@ GitHub can't reach `csweb03`, so the server fetches new releases itself:
 
 1. You push to `main`. **Tests** runs, and if it passes, **Bump version** publishes a release (`v1.2.3`).
 2. On `csweb03`, a systemd timer runs [`intranet-deploy`](deploy/intranet-deploy.sh) every 5 minutes. It asks GitHub for the latest release, and if it isn't live yet, it:
+   - installs that release's own copy of `intranet-deploy` and carries on with it, so changes to deploying arrive like any other change
    - downloads it into a new folder, `releases/v1.2.3`, and links in the shared `.env` and `storage/`
    - runs `composer install`, `migrate --force` and `optimize` there, while the old release keeps serving
    - switches the `current` link to the new folder in one step, and reloads PHP-FPM
    - checks `/up`, and switches back to the previous release if it doesn't answer
    - records the deploy on GitHub, which the deployment badge at the top of this README shows
-   - keeps the newest 5 releases on disk for rollback
+   - keeps the newest 5 releases on disk for rollback, and installs the release's systemd units if they've changed
    - sends a Slack and/or email alert if it fails, then leaves that release alone until a newer one appears, so a broken release means one alert, not one every 5 minutes
 
 So every change that passes the tests is live within about 5 minutes, with no downtime: the old release keeps serving while the new one is prepared, and the switch takes a moment. Two things to know:
@@ -351,8 +352,9 @@ There's no need for Node or git: the built CSS and JS are part of each release.
    - Set its `DocumentRoot` to `/var/www/vhosts/intranet-laravel/current/public`, and give `<Directory /var/www/vhosts/intranet-laravel>` `Options FollowSymLinks` and `AllowOverride All` so Laravel's `.htaccess` works.
    - For HTTPS, use the `*.cranleigh.org` wildcard certificate and key.
    - Redirect plain `http://` to `https://`.
+   - Add `127.0.0.1 intranet.cranleigh.org` to `/etc/hosts` (plus any staging name, e.g. `intranet-new.cranleigh.org`), so the deploy's health check reaches this server. The server's own DNS may not know the name, and when the check can't connect, every deploy is switched back.
 8. Copy the icons from a machine that has run `intranet:import-wordpress-images` into `/var/www/vhosts/intranet-laravel/shared/storage/app/public/icons/wordpress/`. Git doesn't hold uploaded files, so this has to be done by hand. Do it **before** seeding, so the tiles use the local icons.
-9. Add the roles and the tiles copied from WordPress, then make yourself a super admin:
+9. Add the roles and the tiles copied from WordPress, then make yourself a super admin. Do this before anyone signs in: signing in fails until the roles exist.
 
    ```bash
    cd /var/www/vhosts/intranet-laravel/current && sudo -u apache php artisan db:seed --force
@@ -371,7 +373,7 @@ There's no need for Node or git: the built CSS and JS are part of each release.
 
 12. Point Nagios at `https://intranet.cranleigh.org/up`, which returns 200 when the app is running.
 
-If you change the deploy script or its units in this repo, install them on the server again (step 5). The server runs its installed copy, not the one in each release.
+After this, changes to the deploy script and its units reach the server by themselves. Deploying the latest release first installs its copy of `intranet-deploy` and runs the deploy with that, then installs any new or changed units once it's live. Deploying an older release by hand never does, so a rollback can't bring back an older script. `/etc/intranet-deploy.conf` is never changed: when the example gains a setting you want, add it by hand.
 
 ## Artisan commands
 

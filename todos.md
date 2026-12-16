@@ -11,30 +11,30 @@ Sign-in is already built (`app/Http/Controllers/Auth/GoogleController.php`). It 
 
 ### 1a. Create (or choose) a Cloud project
 
-- [ ] Go to <https://console.cloud.google.com> and sign in with a **cranleigh.org** account that can create projects in the organisation.
-- [ ] Project picker (top left) → **New project**.
+- [x] Go to <https://console.cloud.google.com> and sign in with a **cranleigh.org** account that can create projects in the organisation.
+- [x] Project picker (top left) → **New project**.
   - Name: `Cranleigh Intranet`
   - Organisation: `cranleigh.org` (important: the app has to belong to the organisation to be "Internal", see 1b)
   - Location: the organisation, or the folder your other school apps live in
-- [ ] Alternatively, reuse the Cloud project the Diploma app uses and just add a new client in step 1d. A separate project keeps things tidier.
-- [ ] No APIs need enabling: sign-in only uses the `openid`, `email` and `profile` scopes.
+- [x] Alternatively, reuse the Cloud project the Diploma app uses and just add a new client in step 1d. A separate project keeps things tidier.
+- [x] No APIs need enabling: sign-in only uses the `openid`, `email` and `profile` scopes.
 
 ### 1b. Branding and audience (the "consent screen")
 
 Google now calls this the **Google Auth Platform** (left menu: Branding, Audience, Clients, Data Access). Older guides call it the "OAuth consent screen".
 
-- [ ] **Google Auth Platform → Get started** (or **Branding**):
+- [x] **Google Auth Platform → Get started** (or **Branding**):
   - App name: `Cranleigh Intranet`
   - User support email: an IT group address rather than a person
   - Logo: optional. Skip it unless you want it, because a logo can trigger Google's review on some setups.
   - App home page: `https://intranet.cranleigh.org`
   - Authorised domains: `cranleigh.org`
   - Developer contact email: the IT group address again
-- [ ] **Audience → User type: Internal**
+- [x] **Audience → User type: Internal**
   - Only accounts in the cranleigh.org Workspace can sign in, staff and pupils alike.
   - Internal apps need no Google verification and no test-user list.
   - The app also checks the domain itself, so a personal Gmail account is refused even if this is set wrong.
-- [ ] **Data Access → Add or remove scopes:** tick `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. They're all "non-sensitive", so no review is needed.
+- [x] **Data Access → Add or remove scopes:** tick `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. They're all "non-sensitive", so no review is needed.
 
 ### 1c. Decide the URLs
 
@@ -50,12 +50,12 @@ Locally you usually won't need Google at all: when `APP_ENV=local`, the login pa
 
 ### 1d. Create the OAuth client
 
-- [ ] **Google Auth Platform → Clients → Create client**
+- [x] **Google Auth Platform → Clients → Create client**
   - Application type: **Web application**
   - Name: `Intranet – production` (make a second one called `Intranet – staging/local` with the other URIs, so you can delete either without breaking the other)
   - Authorised JavaScript origins: leave empty. Sign-in happens on the server, so none are needed.
   - Authorised redirect URIs: the URI(s) from 1c
-- [ ] Click **Create**, then **download the JSON** or copy the **Client ID** and **Client secret** straight away. The new console only shows the secret in full once.
+- [x] Click **Create**, then **download the JSON** or copy the **Client ID** and **Client secret** straight away. The new console only shows the secret in full once.
 - [ ] Store the secret somewhere safe, such as the IT password vault. Never commit it to git.
 
 ### 1e. Put the keys in `.env`
@@ -68,16 +68,16 @@ INTRANET_GOOGLE_DOMAIN=cranleigh.org
 
 The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL` must be exactly the address registered in 1c (e.g. `https://intranet.cranleigh.org`).
 
-- [ ] On the server, run `php artisan config:cache` after editing `.env`.
+- [x] On the server, run `php artisan config:cache` after editing `.env`.
 
 ### 1f. Test it
 
-- [ ] Visit `/login` → **Sign in with Google** → choose a cranleigh.org account. It should return you to the home page, signed in.
-- [ ] Check the `users` table has your row with a `google_id`, and the `staff` role.
-- [ ] Give yourself super admin: `php artisan intranet:grant-super-admin you@cranleigh.org`
-- [ ] Visit `/admin`.
+- [x] Visit `/login` → **Sign in with Google** → choose a cranleigh.org account. It should return you to the home page, signed in.
+- [x] Check the `users` table has your row with a `google_id`, and the `staff` role.
+- [x] Give yourself super admin: `php artisan intranet:grant-super-admin you@cranleigh.org`
+- [x] Visit `/admin`.
 - [ ] Try a personal Gmail account. It should be refused with "Please sign in with your Cranleigh Google account."
-- [ ] Troubleshooting:
+- [x] Troubleshooting:
   - `redirect_uri_mismatch`: the URI in Google must be exactly `APP_URL` + `/auth/google/callback`, including `https` and no trailing slash.
   - `admin_policy_enforced` / "access blocked": in the **Workspace Admin console → Security → API controls → App access control**, mark the new client as **Trusted**. This only happens if the school blocks unconfigured third-party apps.
   - Behind a proxy or load balancer and the callback goes to `http://`: set the trusted proxies in `bootstrap/app.php` (`$middleware->trustProxies(at: '*')`).
@@ -127,20 +127,20 @@ The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL`
 - [x] `git init`, create `cranleighschool/intranet-laravel` on GitHub, and push. Check that `.env` isn't committed.
 - [x] House style: commit the built CSS and JS so the server needs no Node. `public/build` is committed, a pre-commit hook rebuilds it, and the Tests workflow checks it's up to date.
 - [x] Deploys: `deploy/intranet-deploy.sh` runs on `csweb03` from a systemd timer, installs each new GitHub release into its own folder and switches over with no downtime (README, "How deploys work").
-- [ ] `csweb03` (RHEL): install PHP 8.5, PHP-FPM, Composer and `policycoreutils-python-utils` (no Node or git needed).
-- [ ] Database: create a MariaDB database and user (SQLite is only for local).
+- [x] `csweb03` (RHEL): install PHP 8.5, PHP-FPM, Composer and `policycoreutils-python-utils` (no Node or git needed).
+- [x] Database: create a MariaDB database and user (SQLite is only for local).
 - [ ] Create a fine-grained GitHub token with **Deployments: Read and write** on `cranleighschool/intranet-laravel` only, for `/etc/intranet-deploy.conf`. It lets the README's deployment badge show each deploy. Store it in the IT password vault, and note when it expires.
 
 ### First deploy
 Follow the README's "Setting up the server (once)". In order:
-- [ ] Folders, SELinux labels and `shared/.env`: the Google keys from section 1, and `GOOGLE_ANALYTICS_ID`.
-- [ ] Install the deploy script, `/etc/intranet-deploy.conf` and the systemd units, then run `sudo intranet-deploy` by hand.
-- [ ] Apache virtual host: document root `/var/www/intranet/current/public`, wildcard certificate. Try a staging name first (e.g. `intranet-new.cranleigh.org`), with `ENVIRONMENT_URL` and `HEALTH_URL` to match.
-- [ ] Copy `storage/app/public/icons/wordpress/` from your machine to `shared/storage/app/public/icons/wordpress/` **before** seeding. The seeder uses those local icons when they're there, and falls back to the WordPress URLs when they're not.
-- [ ] `php artisan db:seed --force`, then `intranet:grant-super-admin`. Production gets **no** demo users or fake clicks: those only exist in my local database.
+- [x] Folders, SELinux labels and `shared/.env`: the Google keys from section 1, and `GOOGLE_ANALYTICS_ID`.
+- [x] Install the deploy script, `/etc/intranet-deploy.conf` and the systemd units, then run `sudo intranet-deploy` by hand.
+- [x] Apache virtual host: document root `/var/www/intranet/current/public`, wildcard certificate. Try a staging name first (e.g. `intranet-new.cranleigh.org`), with `ENVIRONMENT_URL` and `HEALTH_URL` to match.
+- [x] Copy `storage/app/public/icons/wordpress/` from your machine to `shared/storage/app/public/icons/wordpress/` **before** seeding. The seeder uses those local icons when they're there, and falls back to the WordPress URLs when they're not.
+- [x] `php artisan db:seed --force`, then `intranet:grant-super-admin`. Production gets **no** demo users or fake clicks: those only exist in my local database.
 - [ ] Add the Laravel scheduler cron for the `apache` user. It runs the nightly clean-ups the privacy notice promises.
-- [ ] `sudo systemctl enable --now intranet-deploy.timer`, then push a small change and check it goes live within about 5 minutes, and that the deployment badge turns green.
-- [ ] Try `sudo intranet-deploy rollback` once, then `sudo intranet-deploy` to go forward again.
+- [x] `sudo systemctl enable --now intranet-deploy.timer`, then push a small change and check it goes live within about 5 minutes, and that the deployment badge turns green.
+- [x] Try `sudo intranet-deploy rollback` once, then `sudo intranet-deploy` to go forward again.
 - [ ] Google Analytics: create a GA4 property and a web data stream for `https://intranet.cranleigh.org`, put its measurement ID (`G-…`) in `shared/.env` as `GOOGLE_ANALYTICS_ID`, and clear and rebuild the caches. In GA4, set **Data retention** to match the privacy notice.
 
 ### Health and monitoring

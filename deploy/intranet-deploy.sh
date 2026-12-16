@@ -8,6 +8,9 @@
 #   intranet-deploy status      Show the live release and the ones kept on disk.
 #   intranet-deploy test-alert  Send a test alert to Slack and/or email, to check the settings.
 #
+# Deploying the latest release first installs that release's own copy of this script, and once it's live, its
+# systemd units, so fixes to deploying arrive the same way as everything else. Deploying an older release doesn't.
+#
 # When the timer's deploy fails, intranet-deploy-failed.service sends an alert (see NOTIFY_* in the settings).
 # A release that failed isn't retried by the timer, so one broken release means one alert, not one every
 # 5 minutes. Deploying it by name tries it again.
@@ -45,6 +48,8 @@ COMPOSER="${COMPOSER:-composer}"               # Composer's command or path. It'
 NOTIFY_SLACK_WEBHOOK="${NOTIFY_SLACK_WEBHOOK-}" # A Slack incoming webhook URL for alerts.
 NOTIFY_EMAIL="${NOTIFY_EMAIL-}"                # An address for alerts. Needs a working mail or sendmail command.
 NOTIFY_ON_SUCCESS="${NOTIFY_ON_SUCCESS-no}"    # yes: also say when a new release goes live.
+SCRIPT_PATH="${SCRIPT_PATH-/usr/local/sbin/intranet-deploy}"  # Kept up to date from each release. Empty: never.
+SYSTEMD_DIR="${SYSTEMD_DIR-/etc/systemd/system}"             # Units kept up to date from each release. Empty: never.
 
 # Composer needs a home for its cache and settings, and systemd doesn't set HOME for the timer's runs.
 export COMPOSER_HOME="${COMPOSER_HOME:-${HOME:-/root}/.config/composer}"
@@ -175,6 +180,54 @@ Live release: ${live:-nothing}. Full log: journalctl -u intranet-deploy" || log 
     printf '%s\n' "$last" > "$LAST_ALERT_FILE"
 }
 
+# Installs the release's own copy of this script, then runs that copy for the deploy instead, so a fix to
+# deploying works on the release that brings it. Never fatal: if anything goes wrong, this copy carries on.
+update_self() {
+    local tag="$1" new
+    if [ -z "$SCRIPT_PATH" ] || [ ! -f "$SCRIPT_PATH" ] || [ -n "${INTRANET_DEPLOY_UPDATED-}" ]; then return 0; fi
+    new="$(mktemp "$SCRIPT_PATH.XXXXXX")" || return 0
+    if ! curl -fsSL --max-time 30 -o "$new" "https://raw.githubusercontent.com/$GITHUB_REPO/$tag/deploy/intranet-deploy.sh"; then
+        rm -f "$new"
+        log "Couldn't download $tag's copy of intranet-deploy, so deploying with this one."
+        return 0
+    fi
+    if cmp -s "$new" "$SCRIPT_PATH"; then
+        rm -f "$new"
+        return 0
+    fi
+    if ! bash -n "$new"; then
+        rm -f "$new"
+        log "$tag's copy of intranet-deploy has a syntax error, so deploying with this one."
+        return 0
+    fi
+    chmod 755 "$new"
+    # Renamed into place, not copied over: bash reads a script as it runs it, so this copy must stay intact.
+    mv -f "$new" "$SCRIPT_PATH"
+    log "Installed $tag's copy of intranet-deploy. Deploying with it."
+    INTRANET_DEPLOY_UPDATED=1 INTRANET_DEPLOY_LATEST=1 exec "$SCRIPT_PATH" "$tag"
+}
+
+# Installs the release's systemd units that are new or have changed. Never fatal.
+update_units() {
+    local dir="$1" unit name changed=""
+    if [ -z "$SYSTEMD_DIR" ] || [ ! -d "$SYSTEMD_DIR" ]; then return 0; fi
+    for unit in "$dir"/deploy/*.service "$dir"/deploy/*.timer; do
+        [ -f "$unit" ] || continue
+        name="$(basename "$unit")"
+        if ! cmp -s "$unit" "$SYSTEMD_DIR/$name"; then
+            if cp "$unit" "$SYSTEMD_DIR/$name"; then
+                changed=1
+                log "Installed $name."
+            else
+                log "Couldn't install $name."
+            fi
+        fi
+    done
+    if [ -n "$changed" ] && command -v systemctl > /dev/null 2>&1; then
+        systemctl daemon-reload || log "Couldn't reload systemd after installing the units."
+    fi
+}
+
 # Puts things back as they were, then ends the script (it must exit: errexit alone isn't reliable inside a trap).
 on_error() {
     local line="$1"
@@ -194,8 +247,9 @@ on_error() {
     exit 1
 }
 
+# deploy <tag> [latest]: "latest" says it's the newest release, so this script and the units may be updated from it.
 deploy() {
-    local tag="$1" live
+    local tag="$1" is_latest="${2:-}" live
     live="$(live_release)"
 
     [ -r "$SHARED/.env" ] || fail "$SHARED/.env is missing. Set up the server as in the README first."
@@ -204,6 +258,7 @@ deploy() {
         log "$tag is already live. To pick up a change to .env, use Admin → System → Clear and rebuild caches."
         return 0
     fi
+    if [ "$is_latest" = "latest" ]; then update_self "$tag"; fi
 
     trap 'on_error $LINENO' ERR
     start_deployment "$tag"
@@ -258,6 +313,7 @@ deploy() {
     deployment_status success "Deployed $tag"
     rm -f "$FAILED_RELEASE_FILE" "$LAST_ALERT_FILE"
     clean_up_old_releases
+    if [ "$is_latest" = "latest" ]; then update_units "$dir"; fi
     log "$tag is live."
     if [ "$NOTIFY_ON_SUCCESS" = "yes" ]; then
         notify "Intranet $tag is live on $(hostname -s)" "Previously: ${live:-nothing}" || true
@@ -348,12 +404,18 @@ main() {
                 if [ -t 1 ]; then log "$tag failed last time, so it isn't retried automatically. To try again: intranet-deploy $tag"; fi
                 exit 0
             fi
-            deploy "$tag"
+            deploy "$tag" latest
             ;;
         rollback) rollback ;;
         status) status ;;
-        -h | --help | help) sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//' ;;
-        *) deploy "$1" ;;
+        -h | --help | help) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+        *)
+            if [ -n "${INTRANET_DEPLOY_LATEST-}" ] || [ "$1" = "$(latest_release 2> /dev/null || true)" ]; then
+                deploy "$1" latest
+            else
+                deploy "$1"
+            fi
+            ;;
     esac
 }
 
