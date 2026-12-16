@@ -126,21 +126,25 @@ The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL`
 ### Code and hosting
 - [x] `git init`, create `cranleighschool/intranet-laravel` on GitHub, and push. Check that `.env` isn't committed.
 - [x] House style: commit the built CSS and JS so the server needs no Node. `public/build` is committed, a pre-commit hook rebuilds it, and the Tests workflow checks it's up to date.
-- [x] Deploys: `deploy/intranet-deploy.sh` runs on `csweb03` from a systemd timer, installs each new GitHub release into its own folder and switches over with no downtime (README, "How deploys work").
-- [x] `csweb03` (RHEL): install PHP 8.5, PHP-FPM, Composer and `policycoreutils-python-utils` (no Node or git needed).
+- [x] Deploys: `deploy/intranet-deploy.sh` runs on `csweb03` from a systemd timer, installs each new GitHub release into its own folder and switches over with no downtime (README, "How deploys work"). It updates itself and its systemd units from each new release.
+- [x] `csweb03` (RHEL): PHP 8.5, PHP-FPM and Composer were already there (no Node or git needed).
 - [x] Database: create a MariaDB database and user (SQLite is only for local).
-- [ ] Create a fine-grained GitHub token with **Deployments: Read and write** on `cranleighschool/intranet-laravel` only, for `/etc/intranet-deploy.conf`. It lets the README's deployment badge show each deploy. Store it in the IT password vault, and note when it expires.
+- [ ] Create a fine-grained GitHub token with **Deployments: Read and write** on `cranleighschool/intranet-laravel` only, for `/etc/intranet-deploy.conf`. It lets the README's deployment badge show each deploy, and lifts GitHub's limit of 60 lookups an hour, which the school's shared internet address could use up. Store it in the IT password vault, and note when it expires.
 
 ### First deploy
 Follow the README's "Setting up the server (once)". In order:
-- [x] Folders, SELinux labels and `shared/.env`: the Google keys from section 1, and `GOOGLE_ANALYTICS_ID`.
+- [x] Folders, SELinux labels and `shared/.env` with the Google keys from section 1. (`GOOGLE_ANALYTICS_ID` is its own item below.)
 - [x] Install the deploy script, `/etc/intranet-deploy.conf` and the systemd units, then run `sudo intranet-deploy` by hand.
-- [x] Apache virtual host: document root `/var/www/intranet/current/public`, wildcard certificate. Try a staging name first (e.g. `intranet-new.cranleigh.org`), with `ENVIRONMENT_URL` and `HEALTH_URL` to match.
+- [x] Apache virtual host for the staging name `intranet-new.cranleigh.org`: document root `/var/www/vhosts/intranet-laravel/current/public`, wildcard certificate, with `ENVIRONMENT_URL` and `HEALTH_URL` to match.
+- [x] `127.0.0.1 intranet-new.cranleigh.org` in `/etc/hosts`, so the deploy's health check reaches the server. Its DNS doesn't know the staging name, and without this every deploy is switched back.
 - [x] Copy `storage/app/public/icons/wordpress/` from your machine to `shared/storage/app/public/icons/wordpress/` **before** seeding. The seeder uses those local icons when they're there, and falls back to the WordPress URLs when they're not.
 - [x] `php artisan db:seed --force`, then `intranet:grant-super-admin`. Production gets **no** demo users or fake clicks: those only exist in my local database.
 - [x] Add the Laravel scheduler cron for the `apache` user, in `/etc/cron.d/intranet`. It runs the nightly clean-ups the privacy notice promises.
 - [x] `sudo systemctl enable --now intranet-deploy.timer`, then push a small change and check it goes live within about 5 minutes, and that the deployment badge turns green.
 - [x] Try `sudo intranet-deploy rollback` once, then `sudo intranet-deploy` to go forward again.
+- [x] Slack alerts for failed deploys: `NOTIFY_SLACK_WEBHOOK` in `/etc/intranet-deploy.conf`, checked with `sudo intranet-deploy test-alert`.
+- [ ] Install `intranet-deploy` by hand one last time (v0.0.11 or later, which updates itself), then check the next push goes live within about 5 minutes with nothing done on the server, and the footer badge shows the new release.
+- [ ] Optional: email alerts. `NOTIFY_EMAIL` needs postfix to have a relay: the server's DNS sends `cranleigh.org` mail to an old internal mail server that doesn't answer. Set `relayhost` to the school's relay or Google's SMTP relay, or stay with Slack.
 - [ ] Google Analytics: create a GA4 property and a web data stream for `https://intranet.cranleigh.org`, put its measurement ID (`G-…`) in `shared/.env` as `GOOGLE_ANALYTICS_ID`, and clear and rebuild the caches. In GA4, set **Data retention** to match the privacy notice.
 
 ### Health and monitoring
@@ -151,7 +155,7 @@ Follow the README's "Setting up the server (once)". In order:
 ### Cut-over
 - [ ] Test on staging with a few staff from each school, signing in with Google for real.
 - [ ] Tell staff that the retired WordPress pages (policies, IT forms, the eco pledge, calendar and iSAMS events) are going.
-- [ ] Point `intranet.cranleigh.org` at the new site on `csweb03`.
+- [ ] Point `intranet.cranleigh.org` at the new site on `csweb03`: turn off the WordPress vhost, change `intranet-new` to `intranet` in the vhost, `APP_URL` in `shared/.env`, and `ENVIRONMENT_URL` and `HEALTH_URL` in `/etc/intranet-deploy.conf`, and add `intranet.cranleigh.org` to the `/etc/hosts` line. Then `php artisan optimize` and reload Apache.
 - [ ] Check Chrome still opens the intranet as its homepage (the group policy uses `intranet.cranleigh.org`, so it shouldn't need changing).
 - [ ] Update the Google client's redirect URI to the production URL, if staging used a different one.
 - [ ] Watch **Admin → Statistics** for the first few days to check clicks are being recorded.
