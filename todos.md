@@ -138,7 +138,7 @@ Follow the README's "Setting up the server (once)". In order:
 - [x] Apache virtual host: document root `/var/www/intranet/current/public`, wildcard certificate. Try a staging name first (e.g. `intranet-new.cranleigh.org`), with `ENVIRONMENT_URL` and `HEALTH_URL` to match.
 - [x] Copy `storage/app/public/icons/wordpress/` from your machine to `shared/storage/app/public/icons/wordpress/` **before** seeding. The seeder uses those local icons when they're there, and falls back to the WordPress URLs when they're not.
 - [x] `php artisan db:seed --force`, then `intranet:grant-super-admin`. Production gets **no** demo users or fake clicks: those only exist in my local database.
-- [ ] Add the Laravel scheduler cron for the `apache` user. It runs the nightly clean-ups the privacy notice promises.
+- [x] Add the Laravel scheduler cron for the `apache` user, in `/etc/cron.d/intranet`. It runs the nightly clean-ups the privacy notice promises.
 - [x] `sudo systemctl enable --now intranet-deploy.timer`, then push a small change and check it goes live within about 5 minutes, and that the deployment badge turns green.
 - [x] Try `sudo intranet-deploy rollback` once, then `sudo intranet-deploy` to go forward again.
 - [ ] Google Analytics: create a GA4 property and a web data stream for `https://intranet.cranleigh.org`, put its measurement ID (`G-…`) in `shared/.env` as `GOOGLE_ANALYTICS_ID`, and clear and rebuild the caches. In GA4, set **Data retention** to match the privacy notice.
