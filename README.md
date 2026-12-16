@@ -231,8 +231,13 @@ GitHub can't reach `csweb03`, so the server fetches new releases itself:
    - checks `/up`, and switches back to the previous release if it doesn't answer
    - records the deploy on GitHub, which the deployment badge at the top of this README shows
    - keeps the newest 5 releases on disk for rollback
+   - sends a Slack and/or email alert if it fails, then leaves that release alone until a newer one appears, so a broken release means one alert, not one every 5 minutes
 
-So every change that passes the tests is live within about 5 minutes, with no downtime. The server only makes outgoing connections to GitHub, and it only ever runs tagged releases of `main`, never code from pull requests.
+So every change that passes the tests is live within about 5 minutes, with no downtime: the old release keeps serving while the new one is prepared, and the switch takes a moment. Two things to know:
+- Migrations run just **before** the switch, so for a few seconds the old code runs against the new database. Keep migrations backwards-compatible, e.g. add a column before the code that needs it, and drop one only in a later release.
+- Someone with an admin screen open across a deploy may see "This page has expired" on their next click, and just reloads. Everyone stays signed in, because sessions are kept in the database.
+
+ The server only makes outgoing connections to GitHub, and it only ever runs tagged releases of `main`, never code from pull requests.
 
 ```text
 /var/www/vhosts/intranet-laravel/
@@ -254,6 +259,8 @@ Each command is run on `csweb03`.
 | Deploy a particular release, e.g. to go forward again | `sudo intranet-deploy v1.2.3` |
 | Pause or restart automatic deploys | `sudo systemctl stop intranet-deploy.timer` / `sudo systemctl start intranet-deploy.timer` |
 | Read the deploy log | `journalctl -u intranet-deploy` |
+| Check the alerts reach you | `sudo intranet-deploy test-alert` |
+| Try a release again after it failed | `sudo intranet-deploy v1.2.3` (the timer won't retry it by itself) |
 | Pick up a change to `shared/.env` | **Admin → System → Clear and rebuild caches**, or `cd /var/www/vhosts/intranet-laravel/current && sudo -u apache php artisan optimize` |
 
 Rolling back doesn't undo database migrations, so keep migrations backwards-compatible where you can, e.g. add columns before the code that needs them.
@@ -328,10 +335,12 @@ There's no need for Node or git: the built CSS and JS are part of each release.
    ```
 
    ```bash
-   sudo cp deploy/intranet-deploy.service deploy/intranet-deploy.timer /etc/systemd/system/
+   sudo cp deploy/intranet-deploy.service deploy/intranet-deploy-failed.service deploy/intranet-deploy.timer /etc/systemd/system/
    ```
 
    In `/etc/intranet-deploy.conf`, set `GITHUB_TOKEN` to a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with **Deployments: Read and write** on this repository only, so deploys show on GitHub.
+
+   For alerts when a deploy fails, set `NOTIFY_SLACK_WEBHOOK` to a Slack [incoming webhook](https://api.slack.com/messaging/webhooks) URL, or `NOTIFY_EMAIL` to an address (this needs the server to be able to send mail), or both. Then check they arrive with `sudo intranet-deploy test-alert`.
 6. Run the first deploy by hand, and watch it:
 
    ```bash

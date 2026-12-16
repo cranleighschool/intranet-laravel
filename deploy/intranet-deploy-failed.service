@@ -1,0 +1,9 @@
+# Sends an alert when intranet-deploy.service fails: the end of that run's log, to Slack and/or email.
+# Started by OnFailure= in intranet-deploy.service. Alert settings: NOTIFY_* in /etc/intranet-deploy.conf.
+
+[Unit]
+Description=Send an alert that the Cranleigh Intranet deploy failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/intranet-deploy notify-failure

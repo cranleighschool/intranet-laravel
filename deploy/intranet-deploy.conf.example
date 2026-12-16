@@ -19,3 +19,12 @@ HEALTH_URL=https://intranet.cranleigh.org/up
 # KEEP_RELEASES=5
 # PHP=php
 # COMPOSER=composer
+
+# Alerts when the timer's deploy fails: the end of the log, to Slack and/or email. Check them with
+#   sudo intranet-deploy test-alert
+# A Slack incoming webhook URL (Slack → Apps → Incoming Webhooks), for the channel the alerts should go to.
+NOTIFY_SLACK_WEBHOOK=
+# An email address. Needs the server to send mail (a mail or /usr/sbin/sendmail command, e.g. from postfix).
+NOTIFY_EMAIL=
+# yes: also send a message each time a new release goes live.
+# NOTIFY_ON_SUCCESS=no

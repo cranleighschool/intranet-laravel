@@ -6,6 +6,11 @@
 #   intranet-deploy v1.2.3      Deploy a particular release, e.g. to go forward again after a rollback.
 #   intranet-deploy rollback    Switch back to the previous release. Doesn't undo its migrations.
 #   intranet-deploy status      Show the live release and the ones kept on disk.
+#   intranet-deploy test-alert  Send a test alert to Slack and/or email, to check the settings.
+#
+# When the timer's deploy fails, intranet-deploy-failed.service sends an alert (see NOTIFY_* in the settings).
+# A release that failed isn't retried by the timer, so one broken release means one alert, not one every
+# 5 minutes. Deploying it by name tries it again.
 #
 # Each release goes into its own folder, and the "current" link is switched to it in one step once it's ready,
 # so visitors never see a half-deployed site. The web server's document root is $DEPLOY_ROOT/current/public.
@@ -37,10 +42,15 @@ PHP_FPM_SERVICE="${PHP_FPM_SERVICE-php-fpm}"   # Reloaded to clear OPcache. Set 
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
 PHP="${PHP:-php}"                              # PHP 8.5 command or path.
 COMPOSER="${COMPOSER:-composer}"               # Composer's command or path. It's run with $PHP.
+NOTIFY_SLACK_WEBHOOK="${NOTIFY_SLACK_WEBHOOK-}" # A Slack incoming webhook URL for alerts.
+NOTIFY_EMAIL="${NOTIFY_EMAIL-}"                # An address for alerts. Needs a working mail or sendmail command.
+NOTIFY_ON_SUCCESS="${NOTIFY_ON_SUCCESS-no}"    # yes: also say when a new release goes live.
 
 RELEASES="$DEPLOY_ROOT/releases"
 SHARED="$DEPLOY_ROOT/shared"
 CURRENT="$DEPLOY_ROOT/current"
+FAILED_RELEASE_FILE="$DEPLOY_ROOT/.failed-release"  # The last release that failed, so the timer skips it.
+LAST_ALERT_FILE="$DEPLOY_ROOT/.last-alert"          # The last failure alerted, so a repeat isn't sent again.
 API="https://api.github.com/repos/$GITHUB_REPO"
 
 DEPLOYMENT_ID=""
@@ -107,6 +117,61 @@ deployment_status() {
     github POST "/deployments/$DEPLOYMENT_ID/statuses" "$body" > /dev/null || log "Couldn't record the deployment status on GitHub."
 }
 
+# Sends an alert to Slack and/or by email, whichever are set up. Returns failure if nothing was sent, but
+# callers never let that stop a deploy.
+notify() {
+    local subject="$1" body="$2" sent=""
+    if [ -n "$NOTIFY_SLACK_WEBHOOK" ]; then
+        local text="*$subject*"
+        if [ -n "$body" ]; then text="$text"$'\n```\n'"$body"$'\n```'; fi
+        if curl -fsS --max-time 15 -H "Content-Type: application/json" -d "{\"text\":$(json_string "$text")}" \
+            "$NOTIFY_SLACK_WEBHOOK" > /dev/null; then
+            sent=1
+        else
+            log "Couldn't send the Slack alert."
+        fi
+    fi
+    if [ -n "$NOTIFY_EMAIL" ]; then
+        if command -v mail > /dev/null 2>&1; then
+            if printf '%s\n' "$body" | mail -s "$subject" "$NOTIFY_EMAIL"; then sent=1; else log "Couldn't send the email alert."; fi
+        elif [ -x /usr/sbin/sendmail ]; then
+            if printf 'To: %s\nSubject: %s\n\n%s\n' "$NOTIFY_EMAIL" "$subject" "$body" | /usr/sbin/sendmail -t; then
+                sent=1
+            else
+                log "Couldn't send the email alert."
+            fi
+        else
+            log "NOTIFY_EMAIL is set, but there's no mail or sendmail command to send it with."
+        fi
+    fi
+    [ -n "$sent" ]
+}
+
+# Run by intranet-deploy-failed.service after the timer's deploy fails. Sends the end of that run's log.
+notify_failure() {
+    local invocation output last
+    invocation="$(systemctl show -p InvocationID --value intranet-deploy.service 2> /dev/null || true)"
+    if [ -n "$invocation" ]; then
+        output="$(journalctl "_SYSTEMD_INVOCATION_ID=$invocation" -o cat --no-pager 2> /dev/null | tail -n 25 || true)"
+    else
+        output="$(journalctl -u intranet-deploy.service -n 25 -o cat --no-pager 2> /dev/null || true)"
+    fi
+
+    # The same failure again (e.g. GitHub unreachable for an hour) is only alerted once, until a run succeeds.
+    last="$(printf '%s\n' "$output" | grep '^\[intranet-deploy\]' | tail -n 1 || true)"
+    if [ -n "$last" ] && [ -r "$LAST_ALERT_FILE" ] && [ "$(cat "$LAST_ALERT_FILE")" = "$last" ]; then
+        log "Already alerted about this failure."
+        return 0
+    fi
+
+    local live
+    live="$(live_release || true)"
+    notify "The intranet deploy failed on $(hostname -s)" "$output
+
+Live release: ${live:-nothing}. Full log: journalctl -u intranet-deploy" || log "No alert was sent. Set NOTIFY_SLACK_WEBHOOK or NOTIFY_EMAIL in $CONFIG_FILE."
+    printf '%s\n' "$last" > "$LAST_ALERT_FILE"
+}
+
 # Puts things back as they were, then ends the script (it must exit: errexit alone isn't reliable inside a trap).
 on_error() {
     local line="$1"
@@ -117,9 +182,12 @@ on_error() {
     fi
     if [ -n "$NEW_RELEASE" ] && [ "$(live_release || true)" != "$NEW_RELEASE" ]; then
         rm -rf "${RELEASES:?}/$NEW_RELEASE" || true
+        printf '%s\n' "$NEW_RELEASE" > "$FAILED_RELEASE_FILE" || true
     fi
     deployment_status failure "Failed at line $line" || true
-    echo "[intranet-deploy] Deploy failed at line $line. The live release is $(live_release || true)." >&2
+    local live
+    live="$(live_release || true)"
+    echo "[intranet-deploy] Deploying $NEW_RELEASE failed at line $line. Live: ${live:-nothing yet}." >&2
     exit 1
 }
 
@@ -185,8 +253,12 @@ deploy() {
     trap - ERR
 
     deployment_status success "Deployed $tag"
+    rm -f "$FAILED_RELEASE_FILE" "$LAST_ALERT_FILE"
     clean_up_old_releases
     log "$tag is live."
+    if [ "$NOTIFY_ON_SUCCESS" = "yes" ]; then
+        notify "Intranet $tag is live on $(hostname -s)" "Previously: ${live:-nothing}" || true
+    fi
 }
 
 # Release folders by version, oldest first (v1.2.10 after v1.2.9).
@@ -243,6 +315,17 @@ latest_release() {
 }
 
 main() {
+    # These two don't deploy, so they don't wait for the lock.
+    case "${1:-}" in
+        notify-failure) notify_failure; exit 0 ;;
+        test-alert)
+            notify "Test alert from intranet-deploy on $(hostname -s)" "If you can read this, deploy alerts work." \
+                || fail "No alert was sent. Set NOTIFY_SLACK_WEBHOOK or NOTIFY_EMAIL in $CONFIG_FILE."
+            log "Sent."
+            exit 0
+            ;;
+    esac
+
     mkdir -p "$RELEASES"
     # One deploy at a time, whether from the timer or by hand.
     exec 9> "$DEPLOY_ROOT/.deploy.lock"
@@ -255,13 +338,18 @@ main() {
             local tag
             tag="$(latest_release)"
             if [ "$tag" = "$(live_release)" ]; then
+                rm -f "$LAST_ALERT_FILE"  # GitHub answered and all's well, so the next failure is news.
                 exit 0  # Already live: the timer's usual case, so say nothing.
+            fi
+            if [ -r "$FAILED_RELEASE_FILE" ] && [ "$(cat "$FAILED_RELEASE_FILE")" = "$tag" ]; then
+                if [ -t 1 ]; then log "$tag failed last time, so it isn't retried automatically. To try again: intranet-deploy $tag"; fi
+                exit 0
             fi
             deploy "$tag"
             ;;
         rollback) rollback ;;
         status) status ;;
-        -h | --help | help) sed -n '3,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+        -h | --help | help) sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//' ;;
         *) deploy "$1" ;;
     esac
 }
