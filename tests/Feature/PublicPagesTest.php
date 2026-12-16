@@ -144,10 +144,14 @@ it('adds Google Analytics to the public pages only when a measurement ID is set'
     $this->get('/')->assertSee('googletagmanager.com/gtag/js?id=G-TEST123', false);
 });
 
-it('shows the live release in the footer, linked to it on GitHub, only when deployed from a release', function () {
+it('shows the live release on the intranet and in the admin, linked to it on GitHub, only when deployed from a release', function () {
+    $admin = superAdmin();
     $this->get('/')->assertDontSee('/releases/tag/', false);
+    $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->assertDontSee('/releases/tag/', false);
 
     config(['intranet.release' => 'v1.2.3']);
+    $releaseUrl = 'https://github.com/cranleighschool/intranet-laravel/releases/tag/v1.2.3';
 
-    $this->get('/')->assertSee('https://github.com/cranleighschool/intranet-laravel/releases/tag/v1.2.3', false);
+    $this->get('/')->assertSee($releaseUrl, false);
+    $this->actingAs($admin)->get(route('admin.dashboard'))->assertSee($releaseUrl, false);
 });

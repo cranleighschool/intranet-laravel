@@ -85,11 +85,9 @@
                         alt="CEOP Report Abuse" class="mx-auto"></a>
             </div>
         </div>
-        @if ($release = config('intranet.release'))
+        @if (config('intranet.release'))
             <div class="mt-3 text-center sm:absolute sm:right-3 sm:bottom-3 sm:mt-0">
-                <a href="https://github.com/{{ config('intranet.github_repository') }}/releases/tag/{{ $release }}"
-                   target="_blank" title="The release that's live. See what changed in it on GitHub."
-                   class="inline-block rounded-full bg-slate-700 px-2.5 py-0.5 font-mono text-xs text-slate-300 no-underline hover:bg-slate-600 hover:text-white">{{ $release }}</a>
+                <x-release-badge on-dark />
             </div>
         @endif
     </footer>

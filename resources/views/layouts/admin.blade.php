@@ -92,6 +92,12 @@
         <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">
             {{ $slot }}
         </main>
+
+        @if (config('intranet.release'))
+            <footer class="px-4 pb-4 text-right md:px-8">
+                <x-release-badge />
+            </footer>
+        @endif
     </div>
 </div>
 
