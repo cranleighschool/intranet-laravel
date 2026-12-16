@@ -74,7 +74,7 @@
         {{ $slot }}
     </main>
 
-    <footer class="bg-slate-800 text-slate-300 mt-5 pb-5">
+    <footer class="relative bg-slate-800 text-slate-300 mt-5 pb-5">
         <div class="container">
             <div class="text-sm text-center">
                 <p>If you're worried about online abuse or the way someone has been communicating online, you can make a
@@ -86,6 +86,13 @@
                 <p class="mb-0"><a href="{{ route('privacy') }}">Privacy notice</a></p>
             </div>
         </div>
+        @if ($release = config('intranet.release'))
+            <div class="mt-3 text-center sm:absolute sm:right-3 sm:bottom-3 sm:mt-0">
+                <a href="https://github.com/{{ config('intranet.github_repository') }}/releases/tag/{{ $release }}"
+                   target="_blank" title="The release that's live. See what changed in it on GitHub."
+                   class="inline-block rounded-full bg-slate-700 px-2.5 py-0.5 font-mono text-xs text-slate-300 no-underline hover:bg-slate-600 hover:text-white">{{ $release }}</a>
+            </div>
+        @endif
     </footer>
 </div>
 @livewireScripts

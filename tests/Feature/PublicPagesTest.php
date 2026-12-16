@@ -152,3 +152,11 @@ it('shows the privacy notice, linked from every page', function () {
         ->assertOk()
         ->assertSee('<h2>How long it', false);
 });
+
+it('shows the live release in the footer, linked to it on GitHub, only when deployed from a release', function () {
+    $this->get('/')->assertDontSee('/releases/tag/', false);
+
+    config(['intranet.release' => 'v1.2.3']);
+
+    $this->get('/')->assertSee('https://github.com/cranleighschool/intranet-laravel/releases/tag/v1.2.3', false);
+});
