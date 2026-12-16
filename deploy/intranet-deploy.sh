@@ -46,6 +46,9 @@ NOTIFY_SLACK_WEBHOOK="${NOTIFY_SLACK_WEBHOOK-}" # A Slack incoming webhook URL f
 NOTIFY_EMAIL="${NOTIFY_EMAIL-}"                # An address for alerts. Needs a working mail or sendmail command.
 NOTIFY_ON_SUCCESS="${NOTIFY_ON_SUCCESS-no}"    # yes: also say when a new release goes live.
 
+# Composer needs a home for its cache and settings, and systemd doesn't set HOME for the timer's runs.
+export COMPOSER_HOME="${COMPOSER_HOME:-${HOME:-/root}/.config/composer}"
+
 RELEASES="$DEPLOY_ROOT/releases"
 SHARED="$DEPLOY_ROOT/shared"
 CURRENT="$DEPLOY_ROOT/current"
