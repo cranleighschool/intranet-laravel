@@ -19,8 +19,6 @@ Route::get('{school}/{group}', AudiencePageController::class)
     ->whereIn('group', ['staff', 'pupils'])
     ->name('audience');
 
-Route::view('privacy', 'pages.privacy')->name('privacy');
-
 Route::post('links/{link}/click', RecordLinkClickController::class)
     ->middleware('throttle:clicks')
     ->name('links.click');

@@ -30,7 +30,6 @@ It's an internal site, and its home page is the default homepage in Chrome for e
 | `/` | Home page: four photos, one for each of the pages below |
 | `/senior/staff`, `/senior/pupils`, `/prep/staff`, `/prep/pupils` | The four main pages of tiles |
 | `/{address}`, e.g. `/e-safety-resources`, `/staff-information-hub`, `/safeguarding-videos` | Sub-pages: extra pages of tiles, opened from a tile on another page, with breadcrumbs back to it |
-| `/privacy` | The privacy notice, linked from the footer of every page |
 
 The old WordPress addresses `/senior/staff/staff-information-hub` and `/safeguarding-video` redirect to their sub-pages.
 
@@ -40,11 +39,9 @@ The old WordPress addresses `/senior/staff/staff-information-hub` and `/safeguar
 
 **Analytics.** Google Analytics 4 runs on the public pages when `GOOGLE_ANALYTICS_ID` is set (see [Configuration](#configuration)). It isn't loaded on the admin pages.
 
-**Privacy.** The privacy notice is in [`resources/markdown/privacy-notice.md`](resources/markdown/privacy-notice.md), shown at `/privacy`. It's Markdown, so it can be edited without touching any code. Its promises are kept by two jobs that run every night:
+**Data retention.** Two jobs run every night, so personal data isn't kept longer than it's useful:
 - clicks more than 12 months old are unlinked from the person who made them (`intranet:anonymise-clicks`)
 - the record of admin changes is deleted after 12 months (`activitylog:clean`)
-
-If you change what the intranet collects or how long it keeps it, update the notice too.
 
 **Sign-in** is with Google Workspace (cranleigh.org accounts only). For now only admins need to sign in. See the [roadmap](#roadmap) for what's planned for everyone else.
 
@@ -364,7 +361,7 @@ There's no need for Node or git: the built CSS and JS are part of each release.
    sudo -u apache php artisan intranet:grant-super-admin you@cranleigh.org
    ```
 
-10. Run the Laravel scheduler every minute as `apache`, by putting this line in `/etc/cron.d/intranet`: `* * * * * apache cd /var/www/vhosts/intranet-laravel/current && php artisan schedule:run >> /dev/null 2>&1`. This runs the nightly clean-ups that the privacy notice promises, so don't skip it.
+10. Run the Laravel scheduler every minute as `apache`, by putting this line in `/etc/cron.d/intranet`: `* * * * * apache cd /var/www/vhosts/intranet-laravel/current && php artisan schedule:run >> /dev/null 2>&1`. This runs the nightly clean-ups (see [Data retention](#what-it-does)), so don't skip it.
 11. Turn on automatic deploys:
 
     ```bash
@@ -450,7 +447,6 @@ Dependabot's npm pull requests can't rebuild `public/build`, so the check lets t
 | `resources/views/components/tile.blade.php` | The tile markup |
 | `resources/js/app.js` | Click tracking |
 | `database/data/wordpress-links.json` | The tiles copied from the WordPress site (December 2026), used by the seeder |
-| `resources/markdown/privacy-notice.md` | The privacy notice |
 | `resources/views/errors/404.blade.php`, `503.blade.php` | The not-found and maintenance pages. The maintenance page has inline styles, because it's shown without booting the app. |
 | `resources/views/components/google-analytics.blade.php` | The Google Analytics 4 tag |
 | `routes/console.php` | The nightly clean-up jobs |

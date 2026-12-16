@@ -12,7 +12,7 @@ use Illuminate\Console\Command;
 class AnonymiseOldClicks extends Command
 {
     /**
-     * How long a click keeps the user who made it. The privacy notice promises this period.
+     * How long a click keeps the user who made it.
      */
     public const int KEEP_USER_FOR_MONTHS = 12;
 

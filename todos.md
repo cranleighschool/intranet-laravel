@@ -94,12 +94,9 @@ The callback address is always `APP_URL` + `/auth/google/callback`, so `APP_URL`
   - Safeguarding video(s) → one sub-page, "Safeguarding Training Videos", at `/safeguarding-videos`. The old `/safeguarding-video` already redirected there on WordPress, and still does. The Senior Staff and Prep Staff tiles both open it.
   - Retired, with nothing to move: policies, IT forms, the eco pledge, calendar and iSAMS events pages.
 - [x] **Decision — analytics:** GA4. The tag is in the public layout and turns on when `GOOGLE_ANALYTICS_ID` is set (section 4).
-- [x] **Decision — click data retention:** clicks are unlinked from the person who made them after 12 months, by `intranet:anonymise-clicks` every night. The record of admin changes is deleted after 12 months by `activitylog:clean`. Both are in the draft privacy notice at `/privacy`.
-- [ ] **Privacy notice:** send the draft (`resources/markdown/privacy-notice.md`, or `/privacy` on staging) to the Data Protection Officer.
-  - Fill in everything in [square brackets]: the school's legal name, the DPO's contact details, the lawful basis, links to the main privacy notices, how long web server logs are kept, and when accounts are deleted after someone leaves.
-  - Ask whether the Google Analytics cookies need a consent banner, or whether the exemption for cookies used only for statistics covers them. Pupils use the site too.
-  - Remove the "Draft" box at the top before go-live.
-  - Decide what happens to the accounts of people who leave. Nothing deletes them yet. Ask me to add a clean-up once decided.
+- [x] **Decision — click data retention:** clicks are unlinked from the person who made them after 12 months, by `intranet:anonymise-clicks` every night. The record of admin changes is deleted after 12 months by `activitylog:clean`. No separate privacy notice: it's an internal app, covered by the school's own notices.
+- [ ] **Leavers:** decide what happens to the accounts of people who leave. Nothing deletes them yet. Ask me to add a clean-up once decided.
+- [ ] **Google Analytics cookies:** check with the Data Protection Officer whether they need a consent banner, or whether the exemption for cookies used only for statistics covers them. Pupils use the site too.
 
 ---
 
@@ -139,13 +136,13 @@ Follow the README's "Setting up the server (once)". In order:
 - [x] `127.0.0.1 intranet-new.cranleigh.org` in `/etc/hosts`, so the deploy's health check reaches the server. Its DNS doesn't know the staging name, and without this every deploy is switched back.
 - [x] Copy `storage/app/public/icons/wordpress/` from your machine to `shared/storage/app/public/icons/wordpress/` **before** seeding. The seeder uses those local icons when they're there, and falls back to the WordPress URLs when they're not.
 - [x] `php artisan db:seed --force`, then `intranet:grant-super-admin`. Production gets **no** demo users or fake clicks: those only exist in my local database.
-- [x] Add the Laravel scheduler cron for the `apache` user, in `/etc/cron.d/intranet`. It runs the nightly clean-ups the privacy notice promises.
+- [x] Add the Laravel scheduler cron for the `apache` user, in `/etc/cron.d/intranet`. It runs the nightly clean-ups of old click and admin-change data.
 - [x] `sudo systemctl enable --now intranet-deploy.timer`, then push a small change and check it goes live within about 5 minutes, and that the deployment badge turns green.
 - [x] Try `sudo intranet-deploy rollback` once, then `sudo intranet-deploy` to go forward again.
 - [x] Slack alerts for failed deploys: `NOTIFY_SLACK_WEBHOOK` in `/etc/intranet-deploy.conf`, checked with `sudo intranet-deploy test-alert`.
 - [ ] Install `intranet-deploy` by hand one last time (v0.0.11 or later, which updates itself), then check the next push goes live within about 5 minutes with nothing done on the server, and the footer badge shows the new release.
 - [ ] Optional: email alerts. `NOTIFY_EMAIL` needs postfix to have a relay: the server's DNS sends `cranleigh.org` mail to an old internal mail server that doesn't answer. Set `relayhost` to the school's relay or Google's SMTP relay, or stay with Slack.
-- [ ] Google Analytics: create a GA4 property and a web data stream for `https://intranet.cranleigh.org`, put its measurement ID (`G-…`) in `shared/.env` as `GOOGLE_ANALYTICS_ID`, and clear and rebuild the caches. In GA4, set **Data retention** to match the privacy notice.
+- [ ] Google Analytics: create a GA4 property and a web data stream for `https://intranet.cranleigh.org`, put its measurement ID (`G-…`) in `shared/.env` as `GOOGLE_ANALYTICS_ID`, and clear and rebuild the caches. In GA4, set **Data retention** to suit the school's data policy.
 
 ### Health and monitoring
 - [ ] `fredbradley/laravel-version-health-check` is installed, but `spatie/laravel-health` (which it needs) isn't set up yet. Configure it as in your other apps (a `HealthCheckServiceProvider` and the `/health` route), or remove both packages.

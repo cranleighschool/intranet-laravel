@@ -30,8 +30,7 @@ it('shows the intranet\'s own not-found page, with links to the four pages', fun
     $this->get('/no-such-page')
         ->assertNotFound()
         ->assertSee('Sorry, we can')
-        ->assertSee(Audience::SeniorStaff->url())
-        ->assertSee(route('privacy'));
+        ->assertSee(Audience::SeniorStaff->url());
 });
 
 it('shows only active links tagged for the page, in that page\'s order', function () {
@@ -143,14 +142,6 @@ it('adds Google Analytics to the public pages only when a measurement ID is set'
     config(['services.google_analytics.measurement_id' => 'G-TEST123']);
 
     $this->get('/')->assertSee('googletagmanager.com/gtag/js?id=G-TEST123', false);
-});
-
-it('shows the privacy notice, linked from every page', function () {
-    $this->get('/')->assertSee(route('privacy'));
-
-    $this->get(route('privacy'))
-        ->assertOk()
-        ->assertSee('<h2>How long it', false);
 });
 
 it('shows the live release in the footer, linked to it on GitHub, only when deployed from a release', function () {
