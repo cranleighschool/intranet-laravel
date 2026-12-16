@@ -2,7 +2,7 @@
 #   sudo install -m 600 deploy/intranet-deploy.conf.example /etc/intranet-deploy.conf
 # Every setting has a default (shown), so only change what differs.
 
-# DEPLOY_ROOT=/var/www/intranet
+# DEPLOY_ROOT=/var/www/vhosts/intranet-laravel
 # GITHUB_REPO=cranleighschool/intranet-laravel
 
 # A fine-grained GitHub token with "Deployments: Read and write" on this repository only. It records each

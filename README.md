@@ -197,7 +197,7 @@ Super admins can make other people super admins in **Admin → Users & roles**, 
 1. Sign in to `csweb03` and go to the live release's folder:
 
    ```bash
-   cd /var/www/intranet/current
+   cd /var/www/vhosts/intranet-laravel/current
    ```
 
 2. Make the new person a super admin. Run it as the `apache` user, so any log file it creates can still be written to by the website. `--name` is only needed if they've never signed in to the intranet:
@@ -235,7 +235,7 @@ GitHub can't reach `csweb03`, so the server fetches new releases itself:
 So every change that passes the tests is live within about 5 minutes, with no downtime. The server only makes outgoing connections to GitHub, and it only ever runs tagged releases of `main`, never code from pull requests.
 
 ```text
-/var/www/intranet/
+/var/www/vhosts/intranet-laravel/
 ├── releases/v1.2.3/   one folder per release
 ├── shared/.env        linked into every release
 ├── shared/storage/    linked into every release: uploads, logs, sessions
@@ -254,14 +254,14 @@ Each command is run on `csweb03`.
 | Deploy a particular release, e.g. to go forward again | `sudo intranet-deploy v1.2.3` |
 | Pause or restart automatic deploys | `sudo systemctl stop intranet-deploy.timer` / `sudo systemctl start intranet-deploy.timer` |
 | Read the deploy log | `journalctl -u intranet-deploy` |
-| Pick up a change to `shared/.env` | **Admin → System → Clear and rebuild caches**, or `cd /var/www/intranet/current && sudo -u apache php artisan optimize` |
+| Pick up a change to `shared/.env` | **Admin → System → Clear and rebuild caches**, or `cd /var/www/vhosts/intranet-laravel/current && sudo -u apache php artisan optimize` |
 
 Rolling back doesn't undo database migrations, so keep migrations backwards-compatible where you can, e.g. add columns before the code that needs them.
 
 For a big change that should happen with the site down, use the same maintenance page as **Admin → System**:
 
 ```bash
-cd /var/www/intranet/current && sudo -u apache php artisan down --render=errors.503 --retry=60 --refresh=60
+cd /var/www/vhosts/intranet-laravel/current && sudo -u apache php artisan down --render=errors.503 --retry=60 --refresh=60
 ```
 
 Then `sudo -u apache php artisan up` when it's done.
@@ -272,7 +272,7 @@ Back up `shared/storage/app/public` (uploaded icons, which aren't in git) along 
 
 ### What the server needs
 
-- PHP 8.5 (on RHEL, from the Remi repository), PHP-FPM, and these extensions: `pdo_mysql`, `mbstring`, `xml`, `intl`, `curl`, `zip`, `bcmath`, `fileinfo`
+- PHP 8.5 with PHP-FPM and these extensions: `pdo_mysql`, `mbstring`, `xml`, `intl`, `curl`, `zip`, `bcmath`, `fileinfo`, `opcache`.
 - Composer, `curl` and `tar`
 - MariaDB (or MySQL)
 - Apache (`httpd`)
@@ -286,32 +286,32 @@ There's no need for Node or git: the built CSS and JS are part of each release.
 2. Create the folders, and let Apache write to `storage`:
 
    ```bash
-   sudo mkdir -p /var/www/intranet/releases /var/www/intranet/shared/storage/{app/public,framework/{cache/data,sessions,views},logs}
+   sudo mkdir -p /var/www/vhosts/intranet-laravel/releases /var/www/vhosts/intranet-laravel/shared/storage/{app/public,framework/{cache/data,sessions,views},logs}
    ```
 
    ```bash
-   sudo chown -R apache:apache /var/www/intranet/shared/storage
+   sudo chown -R apache:apache /var/www/vhosts/intranet-laravel/shared/storage
    ```
 
 3. RHEL has SELinux turned on. Label the folders Apache writes to, so the labels survive future deploys. The last command lets PHP connect to Google to finish signing people in:
 
    ```bash
-   sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/intranet/shared/storage(/.*)?"
+   sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/vhosts/intranet-laravel/shared/storage(/.*)?"
    ```
 
    ```bash
-   sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/intranet/releases/[^/]+/bootstrap/cache(/.*)?"
+   sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/vhosts/intranet-laravel/releases/[^/]+/bootstrap/cache(/.*)?"
    ```
 
    ```bash
-   sudo restorecon -R /var/www/intranet
+   sudo restorecon -R /var/www/vhosts/intranet-laravel
    ```
 
    ```bash
    sudo setsebool -P httpd_can_network_connect on
    ```
 
-4. Create `/var/www/intranet/shared/.env` from [`.env.example`](.env.example), readable only by Apache (`sudo chown apache:apache` and `sudo chmod 600`). Set:
+4. Create `/var/www/vhosts/intranet-laravel/shared/.env` from [`.env.example`](.env.example), readable only by Apache (`sudo chown apache:apache` and `sudo chmod 600`). Set:
    - `APP_ENV=production` and `APP_DEBUG=false`
    - `APP_KEY`: generate one with `php -r 'echo "base64:".base64_encode(random_bytes(32)), PHP_EOL;'`
    - `APP_URL=https://intranet.cranleigh.org`. Use exactly this, because the Google sign-in callback address is built from it.
@@ -331,30 +331,29 @@ There's no need for Node or git: the built CSS and JS are part of each release.
    sudo cp deploy/intranet-deploy.service deploy/intranet-deploy.timer /etc/systemd/system/
    ```
 
-   In `/etc/intranet-deploy.conf`, set `GITHUB_TOKEN` to a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with **Deployments: Read and write** on this repository only, so deploys show on GitHub. Check `PHP_FPM_SERVICE` matches the PHP-FPM service name on the server.
+   In `/etc/intranet-deploy.conf`, set `GITHUB_TOKEN` to a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with **Deployments: Read and write** on this repository only, so deploys show on GitHub.
 6. Run the first deploy by hand, and watch it:
 
    ```bash
    sudo intranet-deploy
    ```
 
-7. Add an Apache virtual host for `intranet.cranleigh.org`:
-   - Set its `DocumentRoot` to `/var/www/intranet/current/public`, with `Options FollowSymLinks` and `AllowOverride All` so Laravel's `.htaccess` works.
-   - Pass `.php` files to PHP-FPM.
+7. Point the Apache virtual host for `intranet.cranleigh.org` at the live release:
+   - Set its `DocumentRoot` to `/var/www/vhosts/intranet-laravel/current/public`, and give `<Directory /var/www/vhosts/intranet-laravel>` `Options FollowSymLinks` and `AllowOverride All` so Laravel's `.htaccess` works.
    - For HTTPS, use the `*.cranleigh.org` wildcard certificate and key.
    - Redirect plain `http://` to `https://`.
-8. Copy the icons from a machine that has run `intranet:import-wordpress-images` into `/var/www/intranet/shared/storage/app/public/icons/wordpress/`. Git doesn't hold uploaded files, so this has to be done by hand. Do it **before** seeding, so the tiles use the local icons.
+8. Copy the icons from a machine that has run `intranet:import-wordpress-images` into `/var/www/vhosts/intranet-laravel/shared/storage/app/public/icons/wordpress/`. Git doesn't hold uploaded files, so this has to be done by hand. Do it **before** seeding, so the tiles use the local icons.
 9. Add the roles and the tiles copied from WordPress, then make yourself a super admin:
 
    ```bash
-   cd /var/www/intranet/current && sudo -u apache php artisan db:seed --force
+   cd /var/www/vhosts/intranet-laravel/current && sudo -u apache php artisan db:seed --force
    ```
 
    ```bash
    sudo -u apache php artisan intranet:grant-super-admin you@cranleigh.org
    ```
 
-10. Add the Laravel scheduler to the `apache` user's crontab (`sudo crontab -u apache -e`): `* * * * * cd /var/www/intranet/current && php artisan schedule:run >> /dev/null 2>&1`. This runs the nightly clean-ups that the privacy notice promises, so don't skip it.
+10. Run the Laravel scheduler every minute as `apache`, by putting this line in `/etc/cron.d/intranet`: `* * * * * apache cd /var/www/vhosts/intranet-laravel/current && php artisan schedule:run >> /dev/null 2>&1`. This runs the nightly clean-ups that the privacy notice promises, so don't skip it.
 11. Turn on automatic deploys:
 
     ```bash

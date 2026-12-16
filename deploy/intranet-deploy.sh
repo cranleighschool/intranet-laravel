@@ -27,7 +27,7 @@ if [ -r "$CONFIG_FILE" ]; then
     . "$CONFIG_FILE"
 fi
 
-DEPLOY_ROOT="${DEPLOY_ROOT:-/var/www/intranet}"
+DEPLOY_ROOT="${DEPLOY_ROOT:-/var/www/vhosts/intranet-laravel}"
 GITHUB_REPO="${GITHUB_REPO:-cranleighschool/intranet-laravel}"
 GITHUB_TOKEN="${GITHUB_TOKEN-}"                # Only needed to record deployments (the README's badge).
 ENVIRONMENT_URL="${ENVIRONMENT_URL:-https://intranet.cranleigh.org}"
@@ -35,8 +35,8 @@ HEALTH_URL="${HEALTH_URL-}"                    # Checked after switching; a fail
 WEB_USER="${WEB_USER-apache}"                  # Runs artisan. Set it empty to run as whoever runs this script.
 PHP_FPM_SERVICE="${PHP_FPM_SERVICE-php-fpm}"   # Reloaded to clear OPcache. Set it empty to skip.
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
-PHP="${PHP:-php}"
-COMPOSER="${COMPOSER:-composer}"
+PHP="${PHP:-php}"                              # PHP 8.5 command or path.
+COMPOSER="${COMPOSER:-composer}"               # Composer's command or path. It's run with $PHP.
 
 RELEASES="$DEPLOY_ROOT/releases"
 SHARED="$DEPLOY_ROOT/shared"
@@ -156,7 +156,9 @@ deploy() {
     # --no-scripts: Laravel's own scripts run below as the web server's user, so nothing the app writes
     # (a log line, a cache file) ends up owned by root where the site can't change it.
     log "Installing PHP packages."
-    (cd "$dir" && COMPOSER_ALLOW_SUPERUSER=1 "$COMPOSER" install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts)
+    local composer_path
+    composer_path="$(command -v "$COMPOSER")" || { log "Composer ($COMPOSER) wasn't found."; false; }
+    (cd "$dir" && COMPOSER_ALLOW_SUPERUSER=1 "$PHP" "$composer_path" install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts)
 
     # Laravel writes its caches here, so the web server's user must own it.
     if [ -n "$WEB_USER" ]; then chown -R "$WEB_USER" "$dir/bootstrap/cache"; fi
