@@ -2,6 +2,8 @@
 
 use App\Enums\School;
 use App\Livewire\Admin\System;
+use App\Models\Link;
+use App\Models\LinkClick;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
@@ -53,4 +55,22 @@ it('keeps the admin area working while the intranet is down', function () {
 
     $this->get('/')->assertServiceUnavailable()->assertSee('be back soon');
     $this->actingAs(superAdmin())->get(route('admin.system'))->assertOk()->assertSee('Down for maintenance');
+});
+
+it('clears every click, keeps the links, and records who did it', function () {
+    $link = Link::factory()->create();
+    LinkClick::factory()->count(3)->for($link)->create();
+
+    Livewire::actingAs(superAdmin())->test(System::class)
+        ->assertSee('3 clicks recorded since')
+        ->call('clearStatistics')
+        ->assertDispatched('notify', message: 'Statistics cleared: 3 clicks deleted.')
+        ->assertSee('No clicks recorded yet.');
+
+    $activity = Activity::query()->latest('id')->first();
+
+    expect(LinkClick::query()->count())->toBe(0)
+        ->and($link->fresh())->not->toBeNull()
+        ->and($activity?->description)->toBe('statistics cleared')
+        ->and($activity?->properties['clicks'])->toBe(3);
 });

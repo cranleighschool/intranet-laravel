@@ -65,6 +65,27 @@
         @endif
     </section>
 
+    <section class="rounded-lg bg-white p-5 shadow-sm">
+        <h2 class="text-xl text-cranleigh">Clear all statistics</h2>
+        <p class="mt-1 text-sm text-slate-500">
+            Deletes every tile click, so <a href="{{ route('admin.statistics') }}" class="underline">Statistics</a> starts again from nothing,
+            e.g. to remove test clicks before go-live. Links and pages aren't touched. This can't be undone.
+        </p>
+        <p class="mt-3 text-sm text-slate-700">
+            @if ($clickCount > 0)
+                {{ number_format($clickCount) }} {{ Str::plural('click', $clickCount) }} recorded since {{ Illuminate\Support\Carbon::parse($firstClickAt)->format('j F Y') }}.
+            @else
+                No clicks recorded yet.
+            @endif
+        </p>
+        <button type="button" wire:click="clearStatistics" wire:loading.attr="disabled" wire:target="clearStatistics"
+                wire:confirm="Delete all {{ number_format($clickCount) }} {{ Str::plural('click', $clickCount) }}? This can't be undone."
+                @disabled($clickCount === 0)
+                class="mt-4 cursor-pointer rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">
+            Clear all statistics
+        </button>
+    </section>
+
     @if ($output !== '')
         <section>
             <h2 class="mb-2 text-sm font-semibold text-slate-700">Output</h2>

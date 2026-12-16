@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\LinkClick;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -90,6 +92,20 @@ class System extends Component
         $this->dispatch('notify', message: 'The intranet is back up.');
     }
 
+    /**
+     * Deletes every tile click, so the statistics start again from nothing. Links and pages are untouched.
+     */
+    public function clearStatistics(): void
+    {
+        $this->authorize('manage-system');
+
+        $deleted = LinkClick::query()->delete();
+        $this->output = '';
+
+        activity()->withProperties(['clicks' => $deleted])->log('statistics cleared');
+        $this->dispatch('notify', message: 'Statistics cleared: '.number_format($deleted).' '.Str::plural('click', $deleted).' deleted.');
+    }
+
     public function render(): View
     {
         $isDown = app()->isDownForMaintenance();
@@ -97,6 +113,8 @@ class System extends Component
         return view('livewire.admin.system', [
             'isDown' => $isDown,
             'currentMessage' => $isDown ? Cache::get(self::MESSAGE_CACHE_KEY) : null,
+            'clickCount' => LinkClick::query()->count(),
+            'firstClickAt' => LinkClick::query()->min('clicked_at'),
         ]);
     }
 }
