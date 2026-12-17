@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Contracts\TilePage;
-use App\Enums\Audience;
 use App\Enums\School;
 use Database\Factories\SubPageFactory;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -11,7 +10,6 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Collection;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -83,7 +81,8 @@ class SubPage extends Model implements TilePage
 
     /**
      * The pages above this one for breadcrumbs, top first: the page it was opened from, that page's
-     * parent if it is a sub-page too, and so on. The home page is not included.
+     * parent if it is a sub-page too, and so on, for as far as each step is certain (see openedFrom).
+     * The home page is not included.
      *
      * @param  TilePage|null  $from  The page the visitor came from, if a tile on it opens this page
      * @return list<TilePage>
@@ -104,8 +103,9 @@ class SubPage extends Model implements TilePage
     }
 
     /**
-     * A visible page with a visible tile that opens this one. Prefers $preferred, then main pages
-     * (this sub-page's school first, in home page order), then sub-pages by title.
+     * The page this one was opened from: $preferred, if a visible tile on it opens this page, or else the
+     * only visible page with such a tile. Null when several pages have one, because any guess would be
+     * wrong for some visitors (e.g. "Prep Staff" for a Senior teacher following a direct link).
      */
     public function openedFrom(?TilePage $preferred = null): ?TilePage
     {
@@ -121,32 +121,7 @@ class SubPage extends Model implements TilePage
             return $preferred;
         }
 
-        return $this->sortParents($pages)->first();
-    }
-
-    /**
-     * @param  Collection<int, TilePage>  $pages
-     * @return Collection<int, TilePage>
-     */
-    private function sortParents(Collection $pages): Collection
-    {
-        $homeOrder = Audience::homeOrder();
-
-        return $pages->sortBy([
-            fn (TilePage $a, TilePage $b) => ($a instanceof self) <=> ($b instanceof self),
-            fn (TilePage $a, TilePage $b) => $this->sharesSchool($b) <=> $this->sharesSchool($a),
-            fn (TilePage $a, TilePage $b) => $a instanceof Audience && $b instanceof Audience
-                ? array_search($a, $homeOrder, true) <=> array_search($b, $homeOrder, true)
-                : $a->label() <=> $b->label(),
-        ])->values();
-    }
-
-    private function sharesSchool(TilePage $page): bool
-    {
-        return array_intersect(
-            array_map(fn (School $school) => $school->value, $page->schools()),
-            array_map(fn (School $school) => $school->value, $this->schools()),
-        ) !== [];
+        return $pages->count() === 1 ? $pages->first() : null;
     }
 
     public function label(): string

@@ -107,9 +107,18 @@ it('shows breadcrumbs back to the page the sub-page was opened from', function (
 
     $this->get('/recruitment?from=senior-staff')->assertSee($crumb('/senior/staff', 'Senior Staff'), false);
 
-    // Without a (valid) source page, it uses the first main page that has a tile opening it.
-    $this->get('/recruitment')->assertSeeInOrder(['Breadcrumb', 'Home', 'Prep Staff', 'Recruitment hub']);
-    $this->get('/recruitment?from=senior-pupils')->assertSeeInOrder(['Breadcrumb', 'Home', 'Prep Staff', 'Recruitment hub']);
+    // Without a (valid) source page, two pages could have opened it, so it doesn't guess.
+    foreach (['/recruitment', '/recruitment?from=senior-pupils'] as $path) {
+        $this->get($path)
+            ->assertSeeInOrder(['Breadcrumb', 'Home', 'Recruitment hub'])
+            ->assertDontSee($crumb('/prep/staff', 'Prep Staff'), false)
+            ->assertDontSee($crumb('/senior/staff', 'Senior Staff'), false);
+    }
+
+    // When only one page has a tile opening it, that page is certain, even without a source page.
+    $hub = SubPage::factory()->create(['title' => 'Staff hub', 'slug' => 'staff-hub']);
+    Link::factory()->opening($hub)->on(Audience::SeniorStaff)->create();
+    $this->get('/staff-hub')->assertSee($crumb('/senior/staff', 'Senior Staff'), false);
 
     // The main pages have no breadcrumbs, as on the old site.
     $this->get('/prep/staff')->assertDontSee('Breadcrumb');
@@ -123,10 +132,11 @@ it('builds the trail through nested sub-pages', function () {
 
     expect(array_map(fn ($page) => $page->label(), $vacancies->trail()))->toBe(['Senior Staff', 'Recruitment hub']);
 
-    // Two sub-pages that open each other don't loop forever.
+    // Two sub-pages that open each other don't loop forever. The hub can now be opened from two pages,
+    // so the trail stops at it rather than guess.
     Link::factory()->opening($hub)->on($vacancies)->create();
 
-    expect(array_map(fn ($page) => $page->label(), $vacancies->trail()))->toBe(['Senior Staff', 'Recruitment hub']);
+    expect(array_map(fn ($page) => $page->label(), $vacancies->trail()))->toBe(['Recruitment hub']);
 });
 
 it('redirects the old WordPress addresses of pages that became sub-pages', function (string $oldPath, string $newPath) {

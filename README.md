@@ -163,7 +163,7 @@ A sub-page is a page of tiles of its own, such as *e-safety resources*, reached 
 3. Add a tile that opens it to the main page(s) it belongs on: create a link, choose *Clicking the tile opens: A sub-page of the intranet*, pick the sub-page, and tick the pages it goes on.
 
 Things to know:
-- **Breadcrumbs:** sub-pages show breadcrumbs (Home › Senior Pupils › e-safety resources) that lead back to the page the visitor came from.
+- **Breadcrumbs:** sub-pages show breadcrumbs (Home › Senior Pupils › e-safety resources) that lead back to the page the visitor came from. When that isn't known, e.g. from a bookmark, the middle page is only shown if just one page has a tile opening the sub-page. Otherwise it's simply Home › e-safety resources, rather than a guess.
 - **Hiding:** hiding a sub-page also hides the tiles that open it.
 - **Deleting:** you can't delete a sub-page while a tile still opens it, so change those tiles first.
 - **Changing the address** breaks any bookmarks to the old one.
